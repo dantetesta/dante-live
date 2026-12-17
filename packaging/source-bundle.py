@@ -26,19 +26,23 @@ with tempfile.TemporaryDirectory(prefix='dante-source-') as temporary:
     temp = pathlib.Path(temporary)
     with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED) as archive:
         def add(path, name, **metadata):
-            # Some pinned upstream tarballs now include AI-agent instructions.
-            # Keep the upstream cache immutable and filter only the exported copy.
+            # Keep the pinned upstream cache intact. Only clean the exported copy.
             with tarfile.open(path, 'r:*') as upstream:
                 omitted = [member.name for member in upstream.getmembers() if agent_context(member.name)]
-            if omitted:
+                finder = [member.name for member in upstream.getmembers()
+                          if pathlib.PurePosixPath(member.name).name.lower() == '.ds_store']
+            excluded = set(omitted + finder)
+            if excluded:
                 original = path
                 path = temp/('filtered-'+path.name)
-                with tarfile.open(original, 'r:*') as upstream, tarfile.open(path, 'w:gz') as clean:
+                mode = {'.xz': 'w:xz', '.bz2': 'w:bz2', '.tar': 'w'}.get(path.suffix, 'w:gz')
+                with tarfile.open(original, 'r:*') as upstream, tarfile.open(path, mode) as clean:
                     for member in upstream:
-                        if agent_context(member.name): continue
+                        if member.name in excluded: continue
                         clean.addfile(member, upstream.extractfile(member) if member.isfile() else None)
                 metadata['upstream_sha256'] = sha(original)
-                metadata['omitted_agent_context'] = omitted
+                if omitted: metadata['omitted_agent_context'] = omitted
+                if finder: metadata['omitted_finder_metadata'] = finder
             archive.write(path, name)
             manifest['archives'].append(dict(archive=name, sha256=sha(path), **metadata))
         def tree(path, name, commit, url, exclude_agent_files=False, include_paths=None):

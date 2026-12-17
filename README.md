@@ -21,6 +21,14 @@ Versão experimental **0.1.38**. Assinado com Developer ID e notarizado pela App
 
 ---
 
+## Novidades da 0.1.39
+
+O estúdio agora cabe em uma janela de **720 × 480 pontos**. Em janelas estreitas, abra **Cenas** ou **Propriedades** pelos botões laterais. Ao ampliar a janela, o estúdio recupera os painéis que você usava. O mixer também se adapta à largura disponível.
+
+As barras e laterais usam Liquid Glass no macOS 26 ou posterior e respeitam a opção **Reduzir Transparência**. No macOS 14 e 15, o aplicativo usa os materiais disponíveis no sistema.
+
+Em **Preparar live**, confira o canal, a miniatura, a data e a situação do vídeo salvo no YouTube. Use **Revisar antes de transmitir** para conferir os dados e seguir até a confirmação.
+
 ## Novidades da 0.1.38
 
 O gestor de perfis ganhou **Remover**, com confirmação e envio do projeto para a Lixeira. Para remover o perfil aberto, carregue outro antes; o perfil inicial é preservado. A remoção fica bloqueada durante live, preparação ou uso da sala de convidados.

@@ -1,5 +1,7 @@
 # Dante Live por MCP local
 
+Na versão 0.1.39, os ajustes de janela, o mixer compacto e a revisão visual da live são exclusivos do aplicativo. As ferramentas de cenas e fontes, seus esquemas e permissões permanecem iguais. O botão de revisão da live não expõe o início de transmissão por MCP.
+
 Revisão da 0.1.38: a remoção de perfis pertence ao gestor nativo e não é exposta por MCP. O contrato de cenas/fontes, suas validações e os bloqueios durante operações ativas permanecem. A conversa dos participantes em janela separada também não altera ferramentas ou autorizações MCP. A validação do executável empacotado é registrada em STATUS.md.
 
 O Dante Live pode expor ferramentas de edição de cenas para clientes compatíveis com MCP por **stdio**. A ponte é um executável nativo dentro do aplicativo; ela se conecta ao estúdio por um socket Unix privado do usuário. Não há porta HTTP de controle, token remoto ou acesso SSH.

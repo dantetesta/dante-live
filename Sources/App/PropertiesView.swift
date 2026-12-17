@@ -123,7 +123,7 @@ struct InspectorView: View {
     @StateObject private var edits = PropertyEditQueue()
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("PROPRIEDADES").font(.caption.weight(.bold)); Spacer(); if let onCollapse { Button(action: onCollapse) { Image(systemName: "sidebar.right") }.help("Recolher propriedades").accessibilityLabel("Recolher propriedades") }; Button { reload() } label: { Image(systemName: "arrow.clockwise") }.help("Atualizar propriedades") }.padding(12)
+            HStack { Text("Propriedades").font(.headline); Spacer(); if let onCollapse { Button(action: onCollapse) { Image(systemName: "sidebar.right") }.help("Recolher propriedades").accessibilityLabel("Recolher propriedades") }; Button { reload() } label: { Image(systemName: "arrow.clockwise") }.help("Atualizar propriedades") }.padding(12)
             Divider()
             if let item = model.selected {
                 ScrollView {

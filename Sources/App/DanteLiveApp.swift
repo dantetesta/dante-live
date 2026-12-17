@@ -34,11 +34,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1350, height: 850), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = model.projectDirectory == nil ? "Dante Live \(appVersion)" : "Dante Live \(appVersion) • Validação isolada"
         window.subtitle = "Estúdio nativo para Mac"
-        window.minSize = NSSize(width: 1050, height: 700)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.setFrameAutosaveName("DanteStudioWindow")
-        window.contentView = NSHostingView(rootView: StudioView(model: model))
+        let host = NSHostingView(rootView: StudioView(model: model))
+        // Child split views can report the combined size of both full sidebars.
+        // The root adapts before reaching that width, so AppKit owns the limit.
+        host.sizingOptions = []
+        window.contentView = host
+        window.contentMinSize = StudioLayout.minimum
         window.center(); window.makeKeyAndOrderFront(nil); self.window = window
         NSApp.activate(ignoringOtherApps: true)
         model.start()

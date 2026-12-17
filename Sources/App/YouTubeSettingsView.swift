@@ -64,12 +64,14 @@ func privacyName(_ value: String) -> String {
 }
 struct LiveCover: View {
     var url: URL?
+    var width: CGFloat = 160
     var body: some View {
         Group {
             if let url, url.isFileURL, let image = NSImage(contentsOf: url) { Image(nsImage: image).resizable().scaledToFit() }
             else if let url { AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { Image(systemName: "photo") } }
             else { Label("Sem capa", systemImage: "photo").foregroundStyle(.secondary) }
-        }.frame(width: 160, height: 90).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        }.frame(width: width, height: width * 9 / 16)
+            .background(.quaternary).clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
 struct LiveConfirmationView: View {

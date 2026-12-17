@@ -42,7 +42,7 @@ final class StudioModel: ObservableObject {
     let chatRenderer = ChatOverlayRenderer()
     @Published var showingGuests = false
     @Published var showingOutput = false
-    @Published var outputTab = "quality"
+    @Published var outputTab = "broadcast"
     @Published var showingFilters = false
     @Published var showingCamera = false
     @Published var showingProperties = false

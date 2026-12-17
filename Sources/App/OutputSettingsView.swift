@@ -8,24 +8,82 @@ struct OutputSettingsView: View {
     @LegacyState private var channelName = ""
     init(model: StudioModel) { self.model = model; settings = model.liveSettings }
 
+    static let panelSize = StudioPanelSize(minimum: CGSize(width: 680, height: 490), ideal: CGSize(width: 1010, height: 690))
+    private struct Page: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+    }
+    private static let pages = [
+        Page(id: "broadcast", title: "Preparar live", symbol: "play.rectangle"),
+        Page(id: "quality", title: "Qualidade", symbol: "speedometer"),
+        Page(id: "video", title: "Vídeo e áudio", symbol: "video"),
+        Page(id: "connection", title: "Conexão RTMP", symbol: "antenna.radiowaves.left.and.right"),
+        Page(id: "youtube", title: "Conta YouTube", symbol: "person.crop.circle"),
+        Page(id: "status", title: "Diagnóstico", symbol: "waveform.path.ecg")
+    ]
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Configurações da live").font(.title2.bold())
-                    Text(model.outputTab == "broadcast" ? "Prepare o conteúdo, escolha o público e deixe tudo pronto para transmitir." : "Suas alterações são salvas automaticamente neste Mac.").foregroundStyle(.secondary)
+        GeometryReader { geometry in
+            let compact = geometry.size.width < 938
+            let inset: CGFloat = geometry.size.height < 580 ? 12 : 20
+            HStack(alignment: .top, spacing: 22) {
+                if !compact { navigation }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        if compact {
+                            Picker("Seção", selection: $model.outputTab) {
+                                ForEach(Self.pages) { page in Label(page.title, systemImage: page.symbol).tag(page.id) }
+                            }.labelsHidden().controlSize(.large).fixedSize()
+                        } else {
+                            Text(Self.pages.first { $0.id == model.outputTab }?.title ?? "Configurações")
+                                .font(.system(size: 23, weight: .bold)).accessibilityAddTraits(.isHeader)
+                        }
+                        Spacer()
+                        if model.outputTab != "broadcast" && model.outputTab != "youtube" {
+                            Label(settings.status, systemImage: "internaldrive").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Button("Fechar") { settings.flush(); dismiss() }
+                            .keyboardShortcut(.cancelAction).studioAction()
+                    }
+                    pageContent
                 }
-                Spacer()
-                Image(systemName: "antenna.radiowaves.left.and.right").font(.title).foregroundStyle(.teal)
+            }.padding(inset)
+        }
+        .background(StudioBackdrop()).tint(.teal)
+        .onAppear { settings.loadKey() }
+        .onDisappear { settings.flush(); model.youtube.flush() }
+    }
+
+    private var navigation: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(Self.pages) { page in
+                if page.id == "broadcast" || page.id == "connection" {
+                    Text(page.id == "broadcast" ? "Transmissão" : "Conectividade")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.leading, 12).padding(.top, page.id == "broadcast" ? 8 : 18).padding(.bottom, 3)
+                }
+                let selected = model.outputTab == page.id
+                Button { model.outputTab = page.id } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: page.symbol).frame(width: 20).foregroundStyle(selected ? Color.primary : .teal)
+                        Text(page.title).fontWeight(selected ? .semibold : .regular)
+                    }
+                    .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .background(selected ? Color.teal.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 11))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(selected ? [.isSelected] : [])
             }
-            Picker("Configurações", selection: $model.outputTab) {
-                Text("Preparar live").tag("broadcast")
-                Text("Qualidade").tag("quality")
-                Text("Vídeo e áudio").tag("video")
-                Text("Conexão").tag("connection")
-                Text("Conta YouTube").tag("youtube")
-                Text("Diagnóstico").tag("status")
-            }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity)
+            Spacer(minLength: 12)
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Saída de vídeo", systemImage: "display").font(.caption.bold())
+                Text("\(settings.video.width) × \(settings.video.height) · \(settings.video.fps) fps")
+                Text("\(settings.video.bitrate) kbps · H.264")
+            }.font(.caption.monospacedDigit()).foregroundStyle(.secondary).padding(10)
+        }.padding(9).frame(width: 186).studioGlass(radius: 22)
+    }
+
+    private var pageContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Group {
                 switch model.outputTab {
                 case "broadcast": LivePreparationView(model: model, youtube: model.youtube, settings: settings)
@@ -43,20 +101,7 @@ struct OutputSettingsView: View {
             } else if settings.pendingVideo, !["broadcast", "youtube"].contains(model.outputTab) {
                 Text("Resolução/FPS salvos diferem do canvas atual; serão aplicados antes de iniciar a live.").font(.caption).foregroundStyle(.secondary)
             }
-            HStack {
-                if !["broadcast", "youtube"].contains(model.outputTab) {
-                    Label(settings.status, systemImage: "internaldrive").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Fechar") { settings.flush(); dismiss() }.keyboardShortcut(.cancelAction)
-
-            }
-        }.padding(24).frame(
-            width: min(1000, (NSScreen.main?.visibleFrame.width ?? 1080) - 80),
-            height: min(820, (NSScreen.main?.visibleFrame.height ?? 900) - 80)
-        ).background(Color(nsColor: .windowBackgroundColor))
-        .onAppear { settings.loadKey() }
-        .onDisappear { settings.flush(); model.youtube.flush() }
+        }
     }
     @ViewBuilder private var presetContext: some View {
         if settings.document.selection == "custom" {

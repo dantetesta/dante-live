@@ -1,3 +1,11 @@
+## 0.1.39 — estúdio e preparação da live
+
+A janela principal usa área mínima de 720 × 480 pontos. Abaixo de 1.020 pontos de largura, use os botões nas bordas para abrir uma lateral por vez. As preferências de Cenas e Propriedades da janela larga são preservadas. O mixer compacta os canais e mantém rolagem para os que não couberem. O banner entra apenas se houver espaço. Barras e laterais usam Liquid Glass no macOS 26 ou posterior, com material alternativo nas versões anteriores e superfície opaca quando solicitada pelo sistema. A prévia de vídeo e o programa continuam separados dos efeitos da interface.
+
+A janela de configurações abre em **Preparar live** na primeira visita. O painel pode ser redimensionado até 680 × 490 pontos. A navegação vira um seletor nas larguras menores. O resumo distingue dados salvos, horário ultrapassado, agendamento incompleto, criação sem confirmação e estados do vídeo. O horário passado sozinho não indica encerramento. **Atualizar lista** consulta as próximas lives. **Revisar antes de transmitir** usa o fluxo de confirmação já existente, que consulta o vídeo selecionado antes de solicitar confirmação. O operador ainda precisa confirmar a transmissão.
+
+Validação em macOS 27 com dados sintéticos e sem transmissão pública. A suíte de integração passou em 27 verificações. A validação visual isolada renderizou 23 cenários e conferiu os limites do painel de propriedades ao estreitar e ampliar a janela. O build local ad hoc para arm64 e x86_64 passou na auditoria de dependências e na verificação de assinatura. A versão instalada foi preservada. A mudança não adiciona ferramentas nem altera autorizações do MCP. Permanecem pendentes os testes em Intel físico, no macOS 14 e em uma sessão prolongada com mídia real.
+
 ## 0.1.38 — perfis e conversa em janela própria
 
 Publicada como pré-release experimental: [Dante Live 0.1.38](https://github.com/dantetesta/dante-live/releases/tag/v0.1.38). Aplicativo e DMG Universal 2 receberam Apple Accepted, tickets anexados e aprovação do Gatekeeper. Os três assets foram baixados sem autenticação e seus SHA-256 conferem; README, changelog, registro da versão e feed Sparkle públicos foram comparados e a assinatura do feed foi verificada. A instalação local permanece na 0.1.37.

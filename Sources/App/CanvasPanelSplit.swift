@@ -41,7 +41,7 @@ struct CanvasPanelSplit<Preview: View, Controls: View>: View {
         .overlay(alignment: .top) { Divider() }
         .overlay(alignment: .bottom) { Divider() }
         .contentShape(Rectangle())
-        .background(VerticalResizeCursor())
+        .background(ResizeCursor(horizontal: false))
         .onHover { hovering = $0 }
         .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("canvasPanelSplit"))
             .updating($translation) { value, offset, _ in offset = value.translation.height }
@@ -75,9 +75,9 @@ struct CanvasPanelSplit<Preview: View, Controls: View>: View {
 enum CanvasPanelLayout {
     static func limits(available: CGFloat) -> ClosedRange<CGFloat> {
         let space = max(0, available)
-        // Keep mixer faders and mute buttons visible at the minimum window size.
-        let minimumPreview = min(200, space * 0.4)
-        let minimumControls = min(300, space * 0.6)
+        // Short windows use compact channel strips. Keep the divider movable.
+        let minimumPreview = min(200, space * 0.38)
+        let minimumControls = min(300, max(168, space * 0.40), space * 0.58)
         return minimumPreview...max(minimumPreview, space - minimumControls)
     }
 
@@ -88,11 +88,17 @@ enum CanvasPanelLayout {
     }
 }
 
-private struct VerticalResizeCursor: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { CursorView() }
+struct ResizeCursor: NSViewRepresentable {
+    let horizontal: Bool
+    func makeNSView(context: Context) -> NSView {
+        let view = CursorView()
+        view.horizontal = horizontal
+        return view
+    }
     func updateNSView(_ nsView: NSView, context: Context) {}
     private final class CursorView: NSView {
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeUpDown) }
+        var horizontal = false
+        override func resetCursorRects() { addCursorRect(bounds, cursor: horizontal ? .resizeLeftRight : .resizeUpDown) }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

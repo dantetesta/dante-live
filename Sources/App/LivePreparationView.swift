@@ -11,7 +11,7 @@ struct LivePreparationView: View {
     @LegacyState private var showingSchedule = false
     @LegacyState private var editorPage = "content"
     @FocusState private var titleFocused: Bool
-    private var locked: Bool { model.active || model.preparingLive || model.countdown.remaining != nil || youtube.busy }
+    private var locked: Bool { model.active || model.preparingLive || model.pendingLive != nil || model.updateInstalling || model.countdown.remaining != nil || youtube.busy }
     private var missingTitle: Bool { youtube.state.draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var titleTooLong: Bool { youtube.state.draft.title.count > 100 }
     private var usingYouTubeAPI: Bool { settings.document.youtubeMode == true }
@@ -21,16 +21,23 @@ struct LivePreparationView: View {
     private func draft<T>(_ path: WritableKeyPath<YouTubeDraft, T>) -> Binding<T> {
         Binding(get: { youtube.state.draft[keyPath: path] }, set: { value in youtube.editDraft { $0[keyPath: path] = value } })
     }
+    private var hasExistingLive: Bool {
+        youtube.state.createdBroadcast != nil || youtube.state.selectedBroadcast != nil || youtube.state.creationUncertain
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Como você vai transmitir?").fontWeight(.semibold)
-                Picker("Modo de transmissão", selection: Binding(get: { usingYouTubeAPI ? "api" : "rtmp" }, set: { mode in settings.edit({ $0.youtubeMode = mode == "api" }, immediate: true) })) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Picker("Destino da transmissão", selection: Binding(get: { usingYouTubeAPI ? "api" : "rtmp" }, set: { mode in settings.edit({ $0.youtubeMode = mode == "api" }, immediate: true) })) {
+                    Text("YouTube").tag("api")
                     Text("RTMP / RTMPS").tag("rtmp")
-                    Text("Conta YouTube").tag("api")
-                }.pickerStyle(.segmented).frame(maxWidth: 330)
-                Spacer()
-            }
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 222)
+                if usingYouTubeAPI, youtube.account != nil {
+                    Divider().frame(height: 24)
+                    channel
+                    Spacer(minLength: 0)
+                    libraryActions
+                } else { Spacer() }
+            }.disabled(locked)
             if !usingYouTubeAPI {
                 manualPreparation
             } else if youtube.account == nil {
@@ -42,24 +49,23 @@ struct LivePreparationView: View {
                     Button("Conectar YouTube") { model.outputTab = "youtube" }.buttonStyle(.borderedProminent)
                 }
             } else {
-                channelBar
                 GeometryReader { geometry in
                     ScrollView {
-                        if youtube.state.createdBroadcast != nil || youtube.state.selectedBroadcast != nil || youtube.state.creationUncertain {
+                        if hasExistingLive {
                             existingLive
                         } else {
                             // Explicit columns keep the cover from consuming half of the form.
                             // At compact widths all fields remain reachable in one scroll area.
-                            if geometry.size.width >= 760 {
+                            if geometry.size.width >= 722 {
                                 HStack(alignment: .top, spacing: 20) {
-                                    editor.frame(maxWidth: .infinity)
-                                    preview.frame(width: 280)
+                                    editor.disabled(locked).frame(maxWidth: .infinity)
+                                    preview.disabled(locked).frame(width: 264)
                                 }
                             } else {
-                                VStack(spacing: 20) { editor; preview }
+                                VStack(spacing: 20) { editor; preview }.disabled(locked)
                             }
                         }
-                    }.scrollIndicators(.visible).disabled(locked)
+                    }.scrollIndicators(.visible)
                 }
                 if let message = youtube.message {
                     Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -101,7 +107,7 @@ struct LivePreparationView: View {
             GeometryReader { geometry in
                 ScrollView {
                     Group {
-                        if geometry.size.width >= 760 {
+                        if geometry.size.width >= 722 {
                             HStack(alignment: .top, spacing: 20) {
                                 manualDetails.frame(maxWidth: .infinity)
                                 manualCover.frame(width: 280)
@@ -170,28 +176,27 @@ struct LivePreparationView: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground)
     }
-    private var channelBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { channel; Spacer(minLength: 12); libraryActions }
-            VStack(alignment: .leading, spacing: 12) { channel; libraryActions }
-        }.disabled(locked)
-    }
     private var channel: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "play.rectangle.fill").font(.system(size: 22)).foregroundStyle(.teal)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("CANAL DA TRANSMISSÃO").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                Picker("Canal da transmissão", selection: Binding(get: { youtube.preferences.selectedAccount ?? "" }, set: { youtube.selectAccount($0) })) {
-                    ForEach(youtube.preferences.accounts) { Text($0.name).tag($0.id) }
-                }.labelsHidden().pickerStyle(.menu).fixedSize().frame(maxWidth: 300, alignment: .leading)
-            }
-        }
+        Picker("Canal", selection: Binding(get: { youtube.preferences.selectedAccount ?? "" }, set: { youtube.selectAccount($0) })) {
+            ForEach(youtube.preferences.accounts) { Text($0.name).tag($0.id) }
+        }.pickerStyle(.menu).lineLimit(1).frame(maxWidth: 236).help(youtube.account?.name ?? "Canal")
+    }
+    private func newLive() {
+        guard youtube.newDraft() else { return }
+        editorPage = "content"
+        titleFocused = true
     }
     private var libraryActions: some View {
-        HStack(spacing: 10) {
-            Button { showingLibrary = true } label: { Label("Minhas lives", systemImage: "rectangle.grid.2x2") }
-            Button { youtube.newDraft(); editorPage = "content"; titleFocused = true } label: { Label("Nova live", systemImage: "plus") }
-        }.controlSize(.large)
+        StudioGlassGroup {
+            HStack(spacing: 8) {
+                Button { showingLibrary = true } label: { Label("Minhas lives", systemImage: "rectangle.grid.2x2") }
+                    .studioAction()
+                if !hasExistingLive {
+                    Button { newLive() } label: { Label("Nova live", systemImage: "plus") }
+                        .studioAction().disabled(!youtube.canOrganizeLibrary)
+                }
+            }.fixedSize()
+        }
     }
     private var editor: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -343,7 +348,7 @@ struct LivePreparationView: View {
             Text(youtube.account?.name ?? "").font(.system(size: 13)).foregroundStyle(.secondary)
             Label(privacyName(youtube.state.draft.privacy), systemImage: "eye").font(.system(size: 12)).foregroundStyle(.secondary)
             Divider()
-            Text("Salvar guarda esta preparação no app. Agendar cria o vídeo e o link no YouTube para a data escolhida.")
+            Text("O rascunho fica neste Mac. Agendar cria o vídeo e o link no YouTube.")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground)
     }
@@ -364,17 +369,19 @@ struct LivePreparationView: View {
         }.fixedSize(horizontal: false, vertical: true)
     }
     private var actionButtons: some View {
-        HStack(spacing: 10) {
-            Button { showingSchedule = true } label: { Label("Agendar…", systemImage: "calendar.badge.plus") }
-            Button {
-                if youtube.saveDraftForLater() {
-                    settings.edit({ $0.youtubeMode = true }, immediate: true)
-                    model.showingOutput = false
-                }
-            } label: { Label("Salvar", systemImage: "checkmark") }
-                .buttonStyle(.borderedProminent)
-                .help("Salva a preparação e fecha as configurações. Para iniciar a live, use Transmitir no estúdio.")
-        }.controlSize(.large).disabled(locked || missingTitle || titleTooLong)
+        StudioGlassGroup {
+            HStack(spacing: 10) {
+                Button { showingSchedule = true } label: { Label("Agendar…", systemImage: "calendar.badge.plus") }.studioAction()
+                Button {
+                    if youtube.saveDraftForLater() {
+                        settings.edit({ $0.youtubeMode = true }, immediate: true)
+                        model.showingOutput = false
+                    }
+                } label: { Label("Salvar rascunho", systemImage: "checkmark") }
+                    .studioAction(prominent: true)
+                    .help("Salva a preparação e fecha as configurações. Para iniciar a live, use Transmitir no estúdio.")
+            }.controlSize(.large).disabled(locked || missingTitle || titleTooLong)
+        }
     }
     private func sectionHeading(_ title: String, subtitle: String, icon: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
@@ -392,19 +399,117 @@ struct LivePreparationView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.secondary.opacity(0.12)))
     }
     private var existingLive: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label(youtube.state.creationUncertain ? "Confira a criação no YouTube" : "Esta live já tem um registro no YouTube", systemImage: youtube.state.creationUncertain ? "exclamationmark.triangle" : "calendar.badge.checkmark").font(.headline)
-            Text(youtube.selectedBroadcast?.title ?? youtube.state.draft.title).font(.title3.bold())
-            if let event = youtube.selectedBroadcast { LiveCover(url: event.thumbnailURL.flatMap(URL.init(string:))); Text(event.scheduleLabel()).foregroundStyle(.secondary) }
-            Text("Para preparar outra transmissão, clique em Nova live. Para mudar uma live já publicada, use o YouTube Studio; seu link será preservado.").foregroundStyle(.secondary)
-            HStack {
-                Button("Preparar nova live") { youtube.newDraft() }.buttonStyle(.borderedProminent)
-                Link("Abrir YouTube Studio", destination: URL(string: "https://studio.youtube.com")!)
-                if youtube.state.selectedBroadcast == nil, youtube.state.createdBroadcast != nil {
-                    Button("Concluir agendamento") { youtube.schedule() }
+        let event = youtube.selectedBroadcast
+        let step = LivePreparationStep(state: youtube.state, event: event)
+        let headline = event?.title ?? youtube.state.draft.title
+        return VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Label(step.title, systemImage: step.symbol).font(.callout.weight(.semibold))
+                        .foregroundStyle(step.needsAttention ? Color.orange : .primary)
+                    Spacer()
+                    if let event, ["public", "private", "unlisted"].contains(event.privacy) {
+                        Label(privacyName(event.privacy), systemImage: event.privacy == "private" ? "lock" : "eye")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
-            }
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground).disabled(locked)
+                HStack(alignment: .center, spacing: 20) {
+                    LiveCover(url: event?.thumbnailURL.flatMap(URL.init(string:)) ?? youtube.thumbnailURL(youtube.state.draft.thumbnailFile),
+                              width: 208)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(headline.isEmpty ? "Live sem título" : headline)
+                            .font(.system(size: 19, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        if let event {
+                            Label(event.scheduleLabel(), systemImage: "calendar").font(.callout).foregroundStyle(.secondary)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Divider()
+                HStack(spacing: 12) {
+                    Link(destination: URL(string: "https://studio.youtube.com")!) {
+                        Label("YouTube Studio", systemImage: "arrow.up.right.square")
+                    }
+                    Spacer()
+                    if youtube.state.selectedBroadcast != nil {
+                        Text("Dados salvos").font(.caption).foregroundStyle(.secondary)
+                        Button { youtube.refresh() } label: { Label("Atualizar lista", systemImage: "arrow.clockwise") }
+                            .buttonStyle(.borderless).disabled(locked)
+                    }
+                }.font(.callout)
+            }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(cardBackground)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(step.prompt).font(.headline)
+                Text(step.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                StudioGlassGroup {
+                    HStack(spacing: 10) {
+                        switch step {
+                        case .review, .past:
+                            Button { model.transmitSelectedFromSettings() } label: {
+                                Label("Revisar antes de transmitir", systemImage: "checklist")
+                            }.studioAction(prominent: true)
+                        case .finish:
+                            Button("Concluir agendamento") { youtube.schedule() }.studioAction(prominent: true)
+                        case .verify, .missing:
+                            Button("Escolher na biblioteca") { showingLibrary = true }.studioAction(prominent: true)
+                        case .ended, .running, .unavailable: EmptyView()
+                        }
+                        Button { newLive() } label: { Label("Nova live", systemImage: "plus") }
+                            .studioAction(prominent: step == .ended || step == .unavailable)
+                    }.controlSize(.large).disabled(locked || !youtube.canOrganizeLibrary)
+                }.padding(.top, 4)
+            }.padding(.horizontal, 4)
+        }.padding(.vertical, 4)
+    }
+}
+
+/// Only known YouTube states may offer the existing, separately confirmed launch flow.
+enum LivePreparationStep: Equatable {
+    case verify, finish, missing, ended, running, unavailable, review, past
+    init(state: YouTubeDraftState, event: YouTubeBroadcast?, now: Date = Date()) {
+        if state.creationUncertain || state.streamCreationUncertain { self = .verify; return }
+        if state.selectedBroadcast == nil, state.createdBroadcast != nil { self = .finish; return }
+        guard let event, event.id == state.selectedBroadcast else { self = .missing; return }
+        switch event.lifeCycle {
+        case "complete": self = .ended
+        case "live", "liveStarting": self = .running
+        case "revoked": self = .unavailable
+        case "created", "ready", "testing", "testStarting":
+            self = (event.scheduledDate.map { $0 < now } ?? false) ? .past : .review
+        default: self = .missing
+        }
+    }
+    var needsAttention: Bool { [.verify, .missing, .past, .unavailable, .finish].contains(self) }
+    var symbol: String { needsAttention ? "exclamationmark.circle" : (self == .ended ? "checkmark.circle" : "play.rectangle") }
+    var title: String {
+        switch self {
+        case .verify: "Criação sem confirmação"
+        case .finish: "Agendamento incompleto"
+        case .missing: "Status a confirmar"
+        case .ended: "Live encerrada"
+        case .running: "Transmissão em andamento"
+        case .unavailable: "Live indisponível"
+        case .past: "O horário agendado já passou"
+        case .review: "Live selecionada"
+        }
+    }
+    var prompt: String {
+        switch self {
+        case .verify, .missing: "Confira o vídeo no YouTube"
+        case .finish: "Continue o agendamento"
+        case .ended, .unavailable: "Prepare sua próxima transmissão"
+        case .running: "Acompanhe pelo YouTube Studio"
+        case .past, .review: "Quer usar esta live?"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .verify: "A criação ficou sem resposta. Procure a live em Minhas lives antes de criar outra para evitar vídeos duplicados."
+        case .missing: "Atualize a lista de próximas lives. Se o vídeo continuar ausente, confira o canal ou escolha outra live."
+        case .finish: "O YouTube já criou o vídeo. Conclua os ajustes para manter o mesmo link."
+        case .ended, .unavailable: "Crie uma nova live ou escolha uma que já esteja agendada em Minhas lives."
+        case .running: "Confira o estado da transmissão antes de preparar outra live."
+        case .review, .past: "Revise os dados atuais no YouTube antes de entrar no ar. A transmissão só começa depois da sua confirmação."
+        }
     }
 }
 

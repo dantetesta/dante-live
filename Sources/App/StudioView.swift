@@ -5,9 +5,48 @@ struct StudioView: View {
     @ObservedObject var model: StudioModel
     @AppStorage("DanteLive.showScenesSidebar") private var showScenes = true
     @AppStorage("DanteLive.showPropertiesSidebar") private var showProperties = true
+    @LegacyState private var compactSidebar: StudioSidebar?
+    @LegacyState private var sceneWidth: CGFloat = 210
+    @LegacyState private var propertyWidth: CGFloat = 302
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
+        GeometryReader { geometry in
+            workspace(StudioLayout(size: geometry.size))
+        }
+        .frame(minWidth: StudioLayout.minimum.width, minHeight: StudioLayout.minimum.height)
+        .background(StudioBackdrop())
+        .tint(.teal)
+        .background(GuestRoomChatWindowPresenter(guests: model.guests))
+        .studioPanel(isPresented: $model.showingAdd, title: "Adicionar à cena", onDismiss: {
+            if !model.cameraSourceName.isEmpty { model.showingCamera = true }
+        }) { AddSourceView(model: model) }
+        .studioPanel(isPresented: $model.showingProfiles, title: "Perfis de produção") { ProductionProfilesView(model: model) }
+        .studioPanel(isPresented: $model.showingCamera, title: "Configurar câmera", onDismiss: {
+            model.cameraSourceName = ""; model.inspectorRevision += 1
+        }) { CameraSetupView(model: model, sourceName: model.cameraSourceName) }
+        .studioPanel(item: $model.pendingLive, title: "Confirmar transmissão") { launch in LiveConfirmationView(model: model, launch: launch) }
+        .studioPanel(isPresented: $model.showingLiveLibrary, title: "Minhas lives", onDismiss: { model.liveLibraryDismissed() }) {
+            YouTubeLibraryView(youtube: model.youtube, forTransmission: true) { model.continueFromLiveLibrary() }
+        }
+        .studioPanel(isPresented: $model.showingChat, title: "Chat e destaques") { ChatControlView(studio: model, chat: model.youtube.chat) }
+        .studioPanel(isPresented: $model.showingGuests, title: "Participantes") { GuestsView(guests: model.guests, studio: model) }
+        .studioPanel(isPresented: $model.showingOutput, title: "Configurações da live", sizing: OutputSettingsView.panelSize, onDismiss: { model.liveLibraryDismissed() }) { OutputSettingsView(model: model) }
+        .studioPanel(isPresented: $model.showingProperties, title: "Propriedades", onDismiss: { model.inspectorRevision += 1 }) {
+            VStack(spacing: 0) {
+                InspectorView(model: model)
+                Divider()
+                HStack { Spacer(); Button("Fechar") { model.showingProperties = false }.keyboardShortcut(.cancelAction) }.padding(14)
+            }.frame(width: 480, height: 650)
+        }
+        .studioPanel(isPresented: $model.showingFilters, title: "Filtros") { FilterView(model: model) }
+        .alert("Dante Live", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button("Entendi") { model.error = nil } } message: { Text(model.error ?? "") }
+    }
+
+    private func workspace(_ layout: StudioLayout) -> some View {
+        let left = layout.shows(.scenes, preferred: showScenes, selection: compactSidebar)
+        let right = layout.shows(.properties, preferred: showProperties, selection: compactSidebar)
+        let rails = StudioRails(layout: layout, left: left, right: right, sceneWidth: sceneWidth, propertyWidth: propertyWidth)
+        return VStack(spacing: 0) {
+            topBar(layout)
             CountdownBanner(countdown: model.countdown)
             YouTubeStatusBanner(youtube: model.youtube)
             if model.streaming { LiveShareBanner(youtube: model.youtube) }
@@ -28,92 +67,87 @@ struct StudioView: View {
                 .accessibilityElement(children: .combine)
             }
             Divider()
-            HSplitView {
-                if showScenes { sceneSidebar.frame(minWidth: 170, idealWidth: 205, maxWidth: 320) }
-                else { collapsedSidebar(title: "Mostrar cenas", icon: "sidebar.left") { showScenes = true } }
+            HStack(spacing: 0) {
+                if left {
+                    sceneSidebar {
+                        if layout.compact { compactSidebar = nil } else { showScenes = false }
+                    }.studioGlass(radius: 18).padding(6)
+                        .frame(width: rails.scenes)
+                }
+                else { collapsedSidebar(title: "Mostrar cenas", icon: "sidebar.left") {
+                    if layout.compact { compactSidebar = .scenes } else { showScenes = true }
+                } }
+                StudioRailDivider(side: .scenes, width: rails.scenes, limits: rails.sceneRange, preference: $sceneWidth)
                 CanvasPanelSplit {
                     VStack(spacing: 0) {
                         HStack {
                             Label(model.studioMode ? "PRÉVIA" : "CANVAS", systemImage: "rectangle.inset.filled")
-                            Text(model.sceneName).foregroundStyle(.secondary)
+                            Text(model.sceneName).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text("\(Int(model.canvasWidth)) × \(Int(model.canvasHeight))").monospacedDigit().foregroundStyle(.secondary)
-                        }.font(.caption.weight(.semibold)).padding(12)
+                        }.font(.caption.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, layout.short ? 5 : 10)
                         HStack(spacing: 1) {
                             CanvasView(model: model)
                             if model.studioMode { CanvasView(model: model, program: true) }
                         }
                         HStack {
-                            Text(model.selectedName.isEmpty ? "Selecione uma fonte para editar" : model.guests.displayName(for:model.selectedName)).font(.caption).foregroundStyle(.secondary)
+                            Text(model.selectedName.isEmpty ? "Selecione uma fonte para editar" : model.guests.displayName(for:model.selectedName)).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             if model.studioMode {
                                 Button("Corte") { _ = model.command("scene.take", ["scene": model.sceneName, "transition": "cut"], undo: false) }
                                 Button("Transição") { model.take() }.keyboardShortcut(.space, modifiers: []).buttonStyle(.borderedProminent)
                             }
-                        }.padding(10)
-                    }.frame(minWidth: 420, maxHeight: .infinity)
+                        }.padding(.horizontal, 10).padding(.vertical, layout.short ? 4 : 8)
+                    }.frame(minWidth: 412, maxHeight: .infinity)
                 } controls: {
                     HSplitView {
-                        sourcePanel.frame(minWidth: 210)
-                        MixerView(model: model).frame(minWidth: 220)
+                        sourcePanel.frame(minWidth: 198)
+                        MixerView(model: model).frame(minWidth: 202)
                     }.frame(maxHeight: .infinity)
+                }.frame(minWidth: 412)
+                StudioRailDivider(side: .properties, width: rails.properties, limits: rails.propertyRange, preference: $propertyWidth)
+                if right {
+                    InspectorView(model: model, onCollapse: {
+                        if layout.compact { compactSidebar = nil } else { showProperties = false }
+                    }).studioGlass(radius: 18).padding(6)
+                        .frame(width: rails.properties)
                 }
-                if showProperties { InspectorView(model: model, onCollapse: { showProperties = false }).frame(minWidth: 240, idealWidth: 290, maxWidth: 420) }
-                else { collapsedSidebar(title: "Mostrar propriedades", icon: "sidebar.right") { showProperties = true } }
-            }
+                else { collapsedSidebar(title: "Mostrar propriedades", icon: "sidebar.right") {
+                    if layout.compact { compactSidebar = .properties } else { showProperties = true }
+                } }
+            }.coordinateSpace(name: "studioWorkspace")
             Divider()
             statusBar
         }
-        .frame(minWidth: 1030, minHeight: 650)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .tint(.teal)
-        .background(GuestRoomChatWindowPresenter(guests: model.guests))
-        .studioPanel(isPresented: $model.showingAdd, title: "Adicionar à cena", onDismiss: {
-            if !model.cameraSourceName.isEmpty { model.showingCamera = true }
-        }) { AddSourceView(model: model) }
-        .studioPanel(isPresented: $model.showingProfiles, title: "Perfis de produção") { ProductionProfilesView(model: model) }
-        .studioPanel(isPresented: $model.showingCamera, title: "Configurar câmera", onDismiss: {
-            model.cameraSourceName = ""; model.inspectorRevision += 1
-        }) { CameraSetupView(model: model, sourceName: model.cameraSourceName) }
-        .studioPanel(item: $model.pendingLive, title: "Confirmar transmissão") { launch in LiveConfirmationView(model: model, launch: launch) }
-        .studioPanel(isPresented: $model.showingLiveLibrary, title: "Minhas lives", onDismiss: { model.liveLibraryDismissed() }) {
-            YouTubeLibraryView(youtube: model.youtube, forTransmission: true) { model.continueFromLiveLibrary() }
-        }
-        .studioPanel(isPresented: $model.showingChat, title: "Chat e destaques") { ChatControlView(studio: model, chat: model.youtube.chat) }
-        .studioPanel(isPresented: $model.showingGuests, title: "Participantes") { GuestsView(guests: model.guests, studio: model) }
-        .studioPanel(isPresented: $model.showingOutput, title: "Configurações da live", onDismiss: { model.liveLibraryDismissed() }) { OutputSettingsView(model: model) }
-        .studioPanel(isPresented: $model.showingProperties, title: "Propriedades", onDismiss: { model.inspectorRevision += 1 }) {
-            VStack(spacing: 0) {
-                InspectorView(model: model)
-                Divider()
-                HStack { Spacer(); Button("Fechar") { model.showingProperties = false }.keyboardShortcut(.cancelAction) }.padding(14)
-            }.frame(width: 480, height: 650)
-        }
-        .studioPanel(isPresented: $model.showingFilters, title: "Filtros") { FilterView(model: model) }
-        .alert("Dante Live", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button("Entendi") { model.error = nil } } message: { Text(model.error ?? "") }
     }
-    var topBar: some View {
-        ViewThatFits(in: .horizontal) {
-            topBarRow(showPartner: true)
-            topBarRow(showPartner: false)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-    }
-    private func topBarRow(showPartner: Bool) -> some View {
-        HStack(spacing: 14) {
-            topBarIdentity.fixedSize(horizontal: showPartner, vertical: false)
-            Spacer(minLength: 16)
-            if showPartner {
-                PartnerCarouselView().frame(width: 400, height: 55)
-                Spacer(minLength: 16)
+
+    private func topBar(_ layout: StudioLayout) -> some View {
+        StudioGlassGroup {
+            HStack(spacing: layout.compact ? 8 : 14) {
+                topBarIdentity(layout)
+                Spacer(minLength: 4)
+                if layout.showPartner {
+                    PartnerCarouselView().frame(width: 400, height: 55)
+                    Spacer(minLength: 4)
+                }
+                topBarActions(compact: layout.compact).fixedSize()
             }
-            topBarActions.fixedSize(horizontal: showPartner, vertical: false)
         }
+        .padding(.horizontal, layout.compact ? 10 : 16)
+        .padding(.vertical, layout.short ? 6 : 10)
     }
-    private var topBarIdentity: some View {
-        HStack(spacing: 14) {
-            Image(nsImage: NSImage(named: NSImage.applicationIconName) ?? NSImage()).resizable().interpolation(.high).scaledToFit().frame(width: 40, height: 40).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) { Text("DANTE LIVE").font(.headline.weight(.heavy)); Text("Estúdio de produção • \(appVersion)").font(.caption2).foregroundStyle(.secondary) }
+
+    private func topBarIdentity(_ layout: StudioLayout) -> some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSImage(named: NSImage.applicationIconName) ?? NSImage())
+                .resizable().interpolation(.high).scaledToFit().frame(width: layout.compact ? 30 : 38, height: layout.compact ? 30 : 38)
+                .accessibilityHidden(true)
+            if layout.showBrand {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Dante Live").font(.headline.bold())
+                    Text("Estúdio • \(appVersion)").font(.caption2).foregroundStyle(.secondary)
+                }.fixedSize()
+            }
             Menu {
                 ForEach(model.profiles.sorted(by: { $0.lastOpened > $1.lastOpened })) { profile in
                     Button {
@@ -129,37 +163,78 @@ struct StudioView: View {
             } label: {
                 Label(model.selectedProfileName, systemImage: "square.stack.3d.up")
                     .lineLimit(1)
-                    .frame(maxWidth: 190)
+                    .frame(maxWidth: layout.compact ? 128 : 174)
             }
+            .menuStyle(.borderlessButton)
+            .padding(.horizontal, 12).frame(height: 34).frame(maxWidth: layout.compact ? 158 : 202)
+            .studioGlass()
             .disabled(!model.canSwitchProfile)
             .help("Trocar o conjunto de cenas. O último perfil usado abre automaticamente.")
         }
     }
-    private var topBarActions: some View {
-        HStack(spacing: 14) {
-            Toggle("Modo estúdio", isOn: Binding(get: { model.studioMode }, set: { model.setStudio($0) })).toggleStyle(.switch).controlSize(.small)
-            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }.disabled(model.undoCount == 0 || model.active || model.guests.inUse).help("Desfazer ⌘Z")
-            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }.disabled(model.redoCount == 0 || model.active || model.guests.inUse).help("Refazer ⇧⌘Z")
-            Button { model.showingChat = true } label: { Image(systemName: "bubble.left.and.bubble.right") }.help("Chat e Super Chats do YouTube")
-            Button { model.showingGuests = true } label: { Image(systemName: "person.badge.plus") }.help("Convidar participantes")
-            Button { model.guests.chatOpen.toggle() } label: {
-                Label(model.guests.unreadChatCount > 0 ? "Conversa (\(model.guests.unreadChatCount))" : "Conversa", systemImage: "bubble.left.and.text.bubble.right")
-            }.help("Conversar com os participantes fora da transmissão")
-            Button { model.showingOutput = true } label: { Image(systemName: "slider.horizontal.3") }.help("Configurações da live")
-
+    private func topBarActions(compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 12) {
+            if compact {
+                Button { model.setStudio(!model.studioMode) } label: {
+                    Label("Modo estúdio", systemImage: model.studioMode ? "rectangle.split.2x1.fill" : "rectangle.split.2x1")
+                        .labelStyle(.iconOnly)
+                }.studioAction(prominent: model.studioMode).help("Modo estúdio")
+                    .accessibilityValue(model.studioMode ? "Ativado" : "Desativado")
+            } else {
+                Toggle("Modo estúdio", isOn: Binding(get: { model.studioMode }, set: { model.setStudio($0) }))
+                    .toggleStyle(.switch).controlSize(.small).fixedSize()
+            }
+            HStack(spacing: 2) {
+                tool("Desfazer", "arrow.uturn.backward") { model.undo() }
+                    .disabled(model.undoCount == 0 || model.active || model.guests.inUse)
+                tool("Refazer", "arrow.uturn.forward") { model.redo() }
+                    .disabled(model.redoCount == 0 || model.active || model.guests.inUse)
+            }.padding(.horizontal, 4).studioGlass()
+            HStack(spacing: 2) {
+                tool("Chat e Super Chats do YouTube", "bubble.left.and.bubble.right") { model.showingChat = true }
+                tool("Convidar participantes", "person.badge.plus") { model.showingGuests = true }
+                Button { model.guests.chatOpen.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "bubble.left.and.text.bubble.right")
+                        if !compact { Text("Conversa") }
+                        if model.guests.unreadChatCount > 0 {
+                            Text(model.guests.unreadChatCount > 99 ? "99+" : String(model.guests.unreadChatCount))
+                                .font(.caption.bold()).monospacedDigit().padding(.horizontal, 5)
+                                .background(.teal.opacity(0.24), in: Capsule())
+                        }
+                    }.padding(.horizontal, 8).frame(minWidth: 34, minHeight: 34).contentShape(Capsule())
+                }.buttonStyle(.borderless).help("Conversa privada dos participantes")
+                    .accessibilityLabel("Conversa dos participantes")
+                    .accessibilityValue("\(model.guests.unreadChatCount) não lidas")
+            }.padding(.horizontal, 4).studioGlass()
+            tool("Configurações da live", "slider.horizontal.3") { model.showingOutput = true }.studioGlass()
             Button {
-                if model.streaming { model.confirmEndLive() }
-                else { model.beginLive() }
-            } label: { Label(model.streaming ? "Encerrar live" : "Transmitir", systemImage: "antenna.radiowaves.left.and.right") }.buttonStyle(.borderedProminent).disabled(model.preparingLive || model.updateInstalling)
+                if model.streaming { model.confirmEndLive() } else { model.beginLive() }
+            } label: {
+                Label(model.streaming ? "Encerrar live" : "Transmitir",
+                      systemImage: model.streaming ? "stop.fill" : "antenna.radiowaves.left.and.right")
+                    .fontWeight(.semibold)
+            }.controlSize(.large).studioAction(prominent: true).tint(model.streaming ? .red : .teal)
+                .disabled(model.preparingLive || model.updateInstalling)
         }
     }
+    private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: 34, height: 34).contentShape(Circle())
+        }.buttonStyle(.borderless).help(title).accessibilityLabel(title)
+    }
     private func collapsedSidebar(title: String, icon: String, action: @escaping () -> Void) -> some View {
-        VStack { Button(action: action) { Image(systemName: icon) }.buttonStyle(.plain).help(title).accessibilityLabel(title).padding(.top, 14); Spacer() }
+        VStack {
+            Button(action: action) { Image(systemName: icon).frame(width: 28, height: 32).contentShape(Rectangle()) }
+                .buttonStyle(.borderless).studioGlass(radius: 12)
+                .help(title).accessibilityLabel(title).padding(.top, 6)
+            Spacer()
+        }
             .frame(width: 32).frame(maxHeight: .infinity)
     }
-    var sceneSidebar: some View {
+    private func sceneSidebar(collapse: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("CENAS").font(.caption.weight(.bold)); Spacer(); Button { showScenes = false } label: { Image(systemName: "sidebar.left") }.help("Recolher cenas").accessibilityLabel("Recolher cenas"); Button { model.askName(title: "Nova cena") { _ = model.command("scene.create", ["name": $0]) } } label: { Image(systemName: "plus") }.help("Criar cena") }.padding(12)
+            HStack { Text("Cenas").font(.headline); Spacer(); Button(action: collapse) { Image(systemName: "sidebar.left") }.help("Recolher cenas").accessibilityLabel("Recolher cenas"); Button { model.askName(title: "Nova cena") { _ = model.command("scene.create", ["name": $0]) } } label: { Image(systemName: "plus") }.help("Criar cena") }.padding(12)
             SceneParticipantSplit(guests: model.guests, studio: model) {
             List {
                 ForEach(Array(model.scenes.enumerated()), id: \.offset) { index, scene in
@@ -170,7 +245,10 @@ struct StudioView: View {
                             Spacer(minLength: 0)
                             if scene.string("name") == model.state.string("programScene") { Circle().fill(.red).frame(width: 6, height: 6) }
                         }.padding(.vertical, 7).padding(.horizontal, 4).contentShape(Rectangle())
-                    }.buttonStyle(.plain).listRowBackground(scene.string("name") == model.sceneName ? Color.teal.opacity(0.16) : Color.clear)
+                    }.buttonStyle(.plain)
+                        .listRowBackground(RoundedRectangle(cornerRadius: 9)
+                            .fill(scene.string("name") == model.sceneName ? Color.teal.opacity(0.2) : Color.clear))
+                        .accessibilityAddTraits(scene.string("name") == model.sceneName ? [.isSelected] : [])
                         .contextMenu {
                             Button("Renomear") { model.askName(title: "Renomear cena", initial: scene.string("name")) { _ = model.command("scene.rename", ["scene": scene.string("name"), "name": $0]) } }
                             Button("Duplicar") { model.askName(title: "Duplicar cena", initial: scene.string("name") + " cópia") { _ = model.command("scene.duplicate", ["scene": scene.string("name"), "name": $0]) } }
@@ -180,7 +258,7 @@ struct StudioView: View {
                             Button("Excluir", role: .destructive) { model.confirm("Excluir esta cena?") { _ = model.command("scene.delete", ["scene": scene.string("name")]) } }
                         }
                 }
-            }.listStyle(.sidebar)
+            }.listStyle(.sidebar).scrollContentBackground(.hidden)
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {
@@ -193,7 +271,7 @@ struct StudioView: View {
     var sourcePanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("FONTES").font(.caption.weight(.bold)); Spacer()
+                Text("Fontes").font(.headline); Spacer()
                 Button { model.showingAdd = true } label: { Image(systemName: "plus") }.help("Adicionar fonte")
                 Button { model.removeSelected() } label: { Image(systemName: "minus") }.disabled(model.selected == nil).help("Remover fonte")
             }.padding(12)
@@ -208,9 +286,9 @@ struct StudioView: View {
             Spacer()
             if model.streaming { Label(model.streamStatus, systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red).monospacedDigit() }
             Text(String(format: "%.1f FPS", model.state.object("stats").number("activeFPS"))).monospacedDigit()
-            Text("Render: \(Int(model.state.object("stats").number("renderSkipped"))) perdidos").monospacedDigit()
-            Text(model.state.string("backend", "libobs"))
-        }.font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+            Text("\(Int(model.state.object("stats").number("renderSkipped"))) quadros perdidos").monospacedDigit()
+            Text(model.state.string("backend", "libobs")).lineLimit(1).layoutPriority(-1)
+        }.font(.caption2).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 14).padding(.vertical, 7)
     }
 }
 

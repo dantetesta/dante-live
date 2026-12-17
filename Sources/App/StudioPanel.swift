@@ -16,6 +16,15 @@ extension EnvironmentValues {
     var wrappedValue: () -> Void { { if let panel { panel() } else { native() } } }
 }
 
+struct StudioPanelSize {
+    let minimum: CGSize
+    let ideal: CGSize
+    func initial(in screen: CGSize) -> CGSize {
+        CGSize(width: max(minimum.width, min(ideal.width, screen.width - 64)),
+               height: max(minimum.height, min(ideal.height, screen.height - 64)))
+    }
+}
+
 /// One coordinator per presenter; no application modal session or attached sheet.
 @MainActor final class StudioPanelController: NSObject, NSWindowDelegate {
     private static let controllers = NSHashTable<StudioPanelController>.weakObjects()
@@ -23,7 +32,7 @@ extension EnvironmentValues {
     private var identity: AnyHashable?
     private var closed: (() -> Void)?
     override init() { super.init(); Self.controllers.add(self) }
-    func present(identity: AnyHashable, title: String, content: AnyView, closed: @escaping () -> Void) {
+    func present(identity: AnyHashable, title: String, content: AnyView, sizing: StudioPanelSize? = nil, closed: @escaping () -> Void) {
         self.closed = closed
         if let window {
             if self.identity != identity {
@@ -36,13 +45,22 @@ extension EnvironmentValues {
         }
         self.identity = identity
         let host = NSHostingView(rootView: content)
-        let size = host.fittingSize
-        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: false)
+        var style: NSWindow.StyleMask = [.titled, .closable, .utilityWindow]
+        let size: CGSize
+        if let sizing {
+            style.insert(.resizable)
+            host.sizingOptions = []
+            size = sizing.initial(in: NSScreen.main?.visibleFrame.size ?? sizing.ideal)
+        } else {
+            size = host.fittingSize
+        }
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
         panel.title = title; panel.isReleasedWhenClosed = false
         panel.isFloatingPanel = true; panel.level = .floating; panel.hidesOnDeactivate = true
         panel.isMovable = true; panel.isMovableByWindowBackground = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.contentView = host; panel.delegate = self
+        if let sizing { panel.contentMinSize = sizing.minimum }
         panel.center(); window = panel; panel.makeKeyAndOrderFront(nil)
     }
     func close(notify: Bool = true) {
@@ -61,6 +79,7 @@ extension EnvironmentValues {
 private struct StudioPanelPresenter<PanelContent: View>: NSViewRepresentable {
     var identity: AnyHashable?
     var title: String
+    var sizing: StudioPanelSize?
     var closed: () -> Void
     @ViewBuilder var content: () -> PanelContent
     func makeCoordinator() -> StudioPanelController { StudioPanelController() }
@@ -69,7 +88,7 @@ private struct StudioPanelPresenter<PanelContent: View>: NSViewRepresentable {
         let controller = context.coordinator
         if let identity {
             let root = AnyView(content().environment(\.studioPanelDismiss, { [weak controller] in controller?.close() }))
-            controller.present(identity: identity, title: title, content: root) {
+            controller.present(identity: identity, title: title, content: root, sizing: sizing) {
                 // Do not mutate SwiftUI state from updateNSView/window teardown.
                 DispatchQueue.main.async { closed() }
             }
@@ -79,8 +98,8 @@ private struct StudioPanelPresenter<PanelContent: View>: NSViewRepresentable {
 }
 
 extension View {
-    func studioPanel<Content: View>(isPresented: Binding<Bool>, title: String, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
-        background(StudioPanelPresenter(identity: isPresented.wrappedValue ? AnyHashable(true) : nil, title: title, closed: {
+    func studioPanel<Content: View>(isPresented: Binding<Bool>, title: String, sizing: StudioPanelSize? = nil, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        background(StudioPanelPresenter(identity: isPresented.wrappedValue ? AnyHashable(true) : nil, title: title, sizing: sizing, closed: {
             isPresented.wrappedValue = false; onDismiss?()
         }, content: content).frame(width: 0, height: 0))
     }

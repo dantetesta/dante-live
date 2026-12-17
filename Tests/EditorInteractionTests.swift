@@ -7,6 +7,7 @@ var appVersion: String { "test" }
 @main enum EditorInteractionTests {
     @MainActor static func main() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
+        checkStudioLayoutAndLiveSteps()
         // SwiftUI can finish scheduled rendering after a cacheDisplay call. Keep
         // preview windows alive through the test process to avoid tearing down
         // their view graphs while those jobs still reference them.
@@ -199,4 +200,50 @@ var appVersion: String { "test" }
         model.shutdown()
         print("PASS: actual engine reorder, one-step undo/redo, stable selection, stale/invalid order rejection, save/load and source-bound edits; no physical devices or public output")
     }
+}
+
+@MainActor private func checkStudioLayoutAndLiveSteps() {
+    let compact = StudioLayout(size: StudioLayout.minimum)
+    precondition(compact.compact && compact.short && !compact.showPartner)
+    precondition(!compact.shows(.scenes, preferred: true, selection: nil))
+    precondition(compact.shows(.scenes, preferred: false, selection: .scenes))
+    precondition(!compact.shows(.properties, preferred: true, selection: .scenes))
+    let wide = StudioLayout(size: CGSize(width: 1550, height: 850))
+    precondition(wide.showPartner && wide.shows(.properties, preferred: true, selection: .scenes))
+    precondition(!wide.shows(.scenes, preferred: false, selection: .scenes))
+    for width in stride(from: 720, through: 1600, by: 10) {
+        let layout = StudioLayout(size: CGSize(width: width, height: 480))
+        for (left, right) in [(true, false), (false, true), (false, false), (!layout.compact, !layout.compact)] {
+            let rails = StudioRails(layout: layout, left: left, right: right, sceneWidth: 320, propertyWidth: 420)
+            precondition(rails.sceneRange.contains(rails.scenes) && rails.propertyRange.contains(rails.properties))
+            precondition(CGFloat(width) - rails.scenes - rails.properties - 2 * StudioRails.divider >= 412)
+        }
+    }
+    let sizing = OutputSettingsView.panelSize
+    precondition(sizing.initial(in: .zero) == sizing.minimum)
+    precondition(sizing.initial(in: CGSize(width: 1600, height: 1000)) == sizing.ideal)
+    for space in stride(from: CGFloat(0), through: 900, by: 5) {
+        let range = CanvasPanelLayout.limits(available: space)
+        precondition(range.lowerBound >= 0 && range.upperBound <= space)
+        precondition(range.contains(CanvasPanelLayout.height(fraction: .nan, available: space)))
+        if space >= 330 { precondition(space - range.upperBound >= 168) }
+    }
+
+    var state = YouTubeDraftState()
+    state.createdBroadcast = "sample"
+    var event = YouTubeBroadcast(["id": "sample", "status": ["lifeCycleStatus": "ready"],
+                                  "snippet": ["scheduledStartTime": "2026-12-01T12:00:00Z"]])
+    precondition(LivePreparationStep(state: state, event: nil) == .finish)
+    state.selectedBroadcast = event.id
+    precondition(LivePreparationStep(state: state, event: nil) == .missing)
+    precondition(LivePreparationStep(state: state, event: event, now: .distantFuture) == .past)
+    precondition(LivePreparationStep(state: state, event: event, now: .distantPast) == .review)
+    for (status, step) in [("complete", LivePreparationStep.ended), ("revoked", .unavailable),
+                           ("live", .running), ("liveStarting", .running), ("unknown", .missing)] {
+        event.lifeCycle = status
+        precondition(LivePreparationStep(state: state, event: event) == step)
+    }
+    state.creationUncertain = true
+    precondition(LivePreparationStep(state: state, event: nil) == .verify)
+    print("PASS: compact and desktop layouts, mixer bounds, panel sizing and YouTube preparation states")
 }

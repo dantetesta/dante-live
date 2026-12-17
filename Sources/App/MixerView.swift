@@ -26,16 +26,17 @@ struct MixerView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("MIXER DE ÁUDIO").font(.caption.weight(.bold)); Spacer(); Text("dBFS").font(.caption2).foregroundStyle(.secondary); Image(systemName: "waveform").foregroundStyle(.secondary) }.padding(12)
+            HStack { Text("Mixer de áudio").font(.headline); Spacer(); Text("dBFS").font(.caption2).foregroundStyle(.secondary); Image(systemName: "waveform").foregroundStyle(.secondary) }.padding(12)
             if channels.isEmpty {
                 ContentUnavailableView("Adicione uma fonte de áudio", systemImage: "waveform", description: Text("Microfones e fontes com som aparecem aqui."))
             } else {
                 GeometryReader { geometry in
-                    ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 1) {
+                    let compact = geometry.size.height < 252
+                    ScrollView(geometry.size.height < 140 ? [.horizontal, .vertical] : .horizontal) {
+                        HStack(alignment: .top, spacing: 6) {
                             ForEach(channels, id: \.entryName) { channel in
-                                AudioChannelStrip(model: model, channel: channel, meters: meters)
-                                    .frame(width: 156, height: max(240, geometry.size.height-12))
+                                AudioChannelStrip(model: model, channel: channel, meters: meters, compact: compact)
+                                    .frame(width: compact ? 142 : 156, height: max(128, geometry.size.height-12))
                             }
                         }.padding(.horizontal, 8).padding(.bottom, 8)
                     }
@@ -49,22 +50,36 @@ private struct AudioChannelStrip: View {
     @ObservedObject var model: StudioModel
     let channel: [String: Any]
     @ObservedObject var meters: AudioMeterModel
+    let compact: Bool
     private var name: String { channel.string("name") }
     private var muted: Bool { channel.flag("muted") }
     private var gain: Double { 20*log10(max(0.000001,channel.number("volume",1))) }
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: compact ? 3 : 8) {
             HStack(spacing: 5) {
                 Circle().fill(muted ? Color.secondary : channel.flag("sourceActive") ? .green : .orange).frame(width: 6, height: 6)
-                Text(muted ? "Silenciado" : channel.flag("sourceActive") ? "Ativo" : "Inativo").font(.caption2).foregroundStyle(.secondary)
+                if compact {
+                    Text(model.guests.displayName(for: name)).font(.caption.bold()).lineLimit(1)
+                        .help(name).accessibilityValue(muted ? "Silenciado" : channel.flag("sourceActive") ? "Ativo" : "Inativo")
+                } else {
+                    Text(muted ? "Silenciado" : channel.flag("sourceActive") ? "Ativo" : "Inativo").font(.caption2).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Toggle(isOn: Binding(get: { model.watchesMicrophone(channel) }, set: { model.setMicrophoneWatch(channel, enabled: $0) })) {
                     Image(systemName: model.watchesMicrophone(channel) ? "bell.badge.fill" : "bell.slash")
                 }.toggleStyle(.button).buttonStyle(.plain).help("Alertar se esta fonte ficar sem sinal por 30 segundos durante a live").accessibilityLabel("Alerta de silêncio para \(name)")
             }
-            Text(model.guests.displayName(for: name)).font(.callout.weight(.semibold)).lineLimit(2).frame(height: 32).frame(maxWidth: .infinity, alignment: .leading).help(name)
-            Text(channel.number("volume",1) <= 0 ? "−∞ dB" : String(format:"%.1f dB",gain)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            if channel.number("volume",1)>1.01 { Text("Reforço com proteção de pico").font(.system(size:9)).foregroundStyle(.orange).lineLimit(1) }
+            if !compact {
+                Text(model.guests.displayName(for: name)).font(.callout.weight(.semibold)).lineLimit(2).frame(height: 32).frame(maxWidth: .infinity, alignment: .leading).help(name)
+            }
+            HStack(spacing: 4) {
+                Text(channel.number("volume",1) <= 0 ? "−∞ dB" : String(format:"%.1f dB",gain))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                if channel.number("volume",1) > 1.01 {
+                    Label("Proteção de pico", systemImage: "shield.fill").labelStyle(.iconOnly)
+                        .font(.caption).foregroundStyle(.orange).help("Reforço com proteção de pico")
+                }
+            }
             HStack(spacing: 10) {
                 VerticalGainSlider(value: Binding(get: { max(-60,min(AudioBoostScale.maximumDecibels,gain)) }, set: { value in
                     _ = model.command("audio.set", ["name": name, "volume": value <= -60 ? 0 : pow(10,value/20)], undo: false)
@@ -75,7 +90,7 @@ private struct AudioChannelStrip: View {
                 _ = model.command("audio.set", ["name": name, "muted": !muted], undo: false)
             } label: { Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.title3).foregroundStyle(muted ? Color.red : .primary).frame(maxWidth: .infinity).padding(.vertical, 4) }
                 .buttonStyle(.plain).help(muted ? "Ativar áudio" : "Silenciar").accessibilityLabel("\(muted ? "Ativar" : "Silenciar") \(name)")
-        }.padding(12).background(model.guests.participantSlot(for:name).map { participantColor($0).opacity(0.10) } ?? Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        }.padding(compact ? 6 : 12).background(model.guests.participantSlot(for:name).map { participantColor($0).opacity(0.10) } ?? Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
             .overlay(alignment:.top) { if let slot=model.guests.participantSlot(for:name) { Capsule().fill(participantColor(slot)).frame(height:3).padding(.horizontal,12) } }
     }
 }
@@ -89,7 +104,7 @@ private struct AudioLevelBars: View {
         GeometryReader { geometry in
             let height = max(1,geometry.size.height-12)
             ZStack(alignment: .topLeading) {
-                ForEach(Array(stride(from: 0, through: -60, by: -6)), id: \.self) { db in
+                ForEach(Array(stride(from: 0, through: -60, by: height < 70 ? -30 : (height < 125 ? -12 : -6))), id: \.self) { db in
                     HStack(spacing: 3) { Rectangle().fill(.secondary.opacity(0.4)).frame(width: 4,height: 1); Text("\(db)").font(.system(size: 9,design: .monospaced)).foregroundStyle(.secondary) }
                         .position(x: 60,y: 6+(1-fraction(Double(db)))*height)
                 }

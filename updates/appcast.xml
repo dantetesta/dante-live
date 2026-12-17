@@ -6,6 +6,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <link>https://github.com/dantetesta/dante-live/releases</link>
     <language>pt-BR</language>
     <item>
+      <title>Dante Live 0.1.39</title>
+      <pubDate>Thu, 17 Dec 2026 17:10:07 +0000</pubDate>
+      <sparkle:version>40</sparkle:version>
+      <sparkle:shortVersionString>0.1.39</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/dantetesta/dante-live/releases</sparkle:fullReleaseNotesLink>
+      <description sparkle:format="markdown">## Estúdio adaptável e preparação da live no YouTube
+
+- **Mais espaço para a prévia.** A janela do estúdio pode encolher até 720 × 480 pontos. Em janelas estreitas, abra Cenas ou Propriedades pelos botões laterais. Ao ampliar a janela, seus painéis voltam à disposição anterior. O mixer também se adapta ao espaço disponível.
+- **Liquid Glass no Mac.** Barras e painéis laterais usam o efeito no macOS 26 ou posterior. A interface respeita a opção Reduzir Transparência e mantém materiais compatíveis com o macOS 14 e 15. Os efeitos ficam fora do vídeo transmitido.
+- **Configurações redimensionáveis.** A janela abre em Preparar live na primeira visita. Em telas menores, um menu reúne as seções e a janela pode encolher até 680 × 490 pontos.
+- **Revisão antes de transmitir.** Confira o canal, a miniatura, a data e a situação da live selecionada. Se o horário já passou, o aplicativo evita marcar a live como encerrada só pela data. O botão Revisar antes de transmitir mantém a etapa de confirmação.
+
+### Instalação
+
+No macOS 14 ou posterior, baixe o DMG, abra o arquivo e arraste o Dante Live para Aplicativos. Faça a atualização com o estúdio fechado e fora de uma transmissão.
+
+Versão experimental 0.1.39 (build 40), Universal 2 para Apple Silicon e Intel. Aplicativo e DMG assinados com Developer ID e notarizados pela Apple. As fontes correspondentes estão em um ZIP separado.
+
+### Validação
+
+Testes locais de aplicativo, MCP, captura, chat, gráficos e áudio sintético de aba em Apple Silicon. A revisão visual usou dados de demonstração. Esta versão mantém as ferramentas e permissões do MCP. Ficam pendentes os testes em Intel físico, no macOS 14 e em uma transmissão pública.
+</description>
+      <enclosure url="https://github.com/dantetesta/dante-live/releases/download/v0.1.39/Dante-Live-0.1.39-macOS-universal.dmg" length="98880312" type="application/octet-stream" sparkle:edSignature="tIV2xSqG8feCaOi14QYGICnl32WG6/sGysOHchufy/0DU++aqlPTPR39qyQjGB8qlaip1HzlgAj1/+bL4bLyBg=="></enclosure>
+    </item>
+    <item>
       <title>Dante Live 0.1.38</title>
       <pubDate>Thu, 29 Oct 2026 00:17:09 +0000</pubDate>
       <sparkle:version>39</sparkle:version>
@@ -670,6 +696,6 @@ Release experimental, assinatura ad hoc, sem notarização Apple. Intel físico,
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: LOUiew2QeZD2wHXcc5ycUeLUgL8xe0w0mlA7b45litSjQxa7aAcmlerbGYsjI+8BpBZdUPSoydIr9uYObk/KAA==
-length: 62823
+edSignature: hGOnHPL/ReHv7it4P8lQZ3Gnr4UiBz6F3UTgS3bXZLu3JpXtnlcyU5/wQErJz6yL8z9YhxzqjV/CQ2TZpMCdBg==
+length: 65359
 -->

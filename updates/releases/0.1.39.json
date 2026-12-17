@@ -1,0 +1,16 @@
+{
+  "version": "0.1.39",
+  "build": 40,
+  "url": "https://github.com/dantetesta/dante-live/releases/download/v0.1.39/Dante-Live-0.1.39-macOS-universal.dmg",
+  "length": 98880312,
+  "sha256": "c3e8441d727eb4fe2a690b4655085531d318f58bc29669da3fd547669f0182c9",
+  "signature": "tIV2xSqG8feCaOi14QYGICnl32WG6/sGysOHchufy/0DU++aqlPTPR39qyQjGB8qlaip1HzlgAj1/+bL4bLyBg==",
+  "minimumSystemVersion": "14.0",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "publishedAt": "2026-12-17T17:10:07.791539+00:00",
+  "changelog": "## Estúdio adaptável e preparação da live no YouTube\n\n- **Mais espaço para a prévia.** A janela do estúdio pode encolher até 720 × 480 pontos. Em janelas estreitas, abra Cenas ou Propriedades pelos botões laterais. Ao ampliar a janela, seus painéis voltam à disposição anterior. O mixer também se adapta ao espaço disponível.\n- **Liquid Glass no Mac.** Barras e painéis laterais usam o efeito no macOS 26 ou posterior. A interface respeita a opção Reduzir Transparência e mantém materiais compatíveis com o macOS 14 e 15. Os efeitos ficam fora do vídeo transmitido.\n- **Configurações redimensionáveis.** A janela abre em Preparar live na primeira visita. Em telas menores, um menu reúne as seções e a janela pode encolher até 680 × 490 pontos.\n- **Revisão antes de transmitir.** Confira o canal, a miniatura, a data e a situação da live selecionada. Se o horário já passou, o aplicativo evita marcar a live como encerrada só pela data. O botão Revisar antes de transmitir mantém a etapa de confirmação.\n\n### Instalação\n\nNo macOS 14 ou posterior, baixe o DMG, abra o arquivo e arraste o Dante Live para Aplicativos. Faça a atualização com o estúdio fechado e fora de uma transmissão.\n\nVersão experimental 0.1.39 (build 40), Universal 2 para Apple Silicon e Intel. Aplicativo e DMG assinados com Developer ID e notarizados pela Apple. As fontes correspondentes estão em um ZIP separado.\n\n### Validação\n\nTestes locais de aplicativo, MCP, captura, chat, gráficos e áudio sintético de aba em Apple Silicon. A revisão visual usou dados de demonstração. Esta versão mantém as ferramentas e permissões do MCP. Ficam pendentes os testes em Intel físico, no macOS 14 e em uma transmissão pública.\n",
+  "notarized": true
+}

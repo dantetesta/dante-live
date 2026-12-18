@@ -1,12 +1,18 @@
-## 0.1.40 — controles do estúdio
+## 0.1.40 — controles do estúdio e MCP
+
+Publicada em 17/12/2026 (horário de Brasília) como [pré-release experimental 0.1.40, build 41](https://github.com/dantetesta/dante-live/releases/tag/v0.1.40). O app e o DMG passaram pela assinatura Developer ID, notarização Apple, validação de tickets e Gatekeeper. O instalador público montado em modo somente leitura contém o app assinado, idêntico ao local, e o atalho Aplicativos. Aplicativo, MCP e auxiliar de convidados incluem arm64 e x86_64. O catálogo assinado do Sparkle e o download foram verificados. Os hashes dos três arquivos públicos conferem.
+
+Os testes locais cobriram o editor, a captura sem dispositivos, o chat, o áudio sintético de aba e os gráficos de cena. O protocolo MCP foi testado também no instalador público. A verificação TLS do auxiliar de convidados confirmou que o conjunto de certificados de confiança é carregado e o servidor de demonstração está desativado. Nenhum túnel público ou transmissão foi iniciado nesta validação.
+
+### Controles do estúdio
 
 No macOS 26 ou posterior, comandos secundários usam o estilo de vidro neutro do SwiftUI. A ação principal mantém a cor de destaque. O seletor de perfis, os menus de participantes e da biblioteca, os seletores de opções e os comandos do inspetor usam estilos compartilhados. Na tabela de fontes, os botões de visibilidade e bloqueio usam a moldura de vidro do AppKit. A seleção de cenas e de seções usa vidro interativo. Os painéis dão contraste aos controles sem empilhar superfícies de vidro sobre o vídeo.
 
 Os controles deslizantes preservam o rastreamento e o puxador nativos. O volume usa `NSSlider` vertical com resposta contínua e o mesmo intervalo de ganho. Apenas os medidores observam as leituras de áudio a 30 Hz. Os estilos de controle têm alternativas para macOS 14 e 15, transparência reduzida e contraste aumentado. O ajuste de movimento reduzido desliga a animação personalizada de seleção. O vídeo, o áudio e o contrato do MCP permanecem inalterados por esta revisão visual.
 
-Validação local em macOS 27.0.1 com SDK 27.2 e projeto isolado. As 30 verificações do editor passaram, incluindo o ganho e os dois estilos dos botões da tabela de fontes. Foram inspecionadas seis prévias com dados de demonstração, incluindo a janela de 720 × 480 e o painel de 680 × 490 pontos. Executável de teste compilado para arm64 e x86_64 com alvo mínimo 14.0. A compilação não confirma a aparência no macOS 14 ou 15, nem a execução em um Mac Intel. Não houve distribuição nesta etapa.
+Validação local em macOS 27.0.1 com SDK 27.2 e projeto isolado. As 30 verificações do editor passaram, incluindo o ganho e os dois estilos dos botões da tabela de fontes. Foram inspecionadas seis prévias com dados de demonstração, incluindo a janela de 720 × 480 e o painel de 680 × 490 pontos. Executável de teste compilado para arm64 e x86_64 com alvo mínimo 14.0. A compilação não confirma a aparência no macOS 14 ou 15, nem a execução em um Mac Intel.
 
-## 0.1.40 — edição local por MCP
+### Edição local por MCP
 
 O aplicativo e o auxiliar stdio compartilham o contrato de 38 ferramentas. O MCP permite criar, copiar, selecionar e renomear perfis, configurar monitores autorizados, posicionar imagens, gerar QR de link ou texto, ajustar máscaras, mixer e filtros e operar prévia e programa local. O gestor nativo confirma a remoção de perfis adicionais inativos. A confirmação de live e a contagem regressiva passam a bloquear edições. Respostas grandes são pagináveis em `scene_items` e o auxiliar preserva a resposta estruturada completa.
 

@@ -1,6 +1,6 @@
 # Matriz de equivalência funcional — estado consolidado
 
-0.1.40, build 41 — controles de vidro nativos do SwiftUI e AppKit no macOS 26 ou posterior, incluindo ações do estúdio, menus, seleção e mixer. O controle de ganho mantém semântica e escala nativas. A mudança visual preserva os comandos do motor e do MCP. Veja a [validação local](STATUS.md).
+[Versão experimental 0.1.40, build 41](https://github.com/dantetesta/dante-live/releases/tag/v0.1.40) — controles de vidro nativos do SwiftUI e AppKit no macOS 26 ou posterior, incluindo ações do estúdio, menus, seleção e mixer. O controle de ganho mantém semântica e escala nativas. A mudança visual preserva os comandos do motor e do MCP. Veja a [validação local](STATUS.md).
 
 0.1.40, build 41 — [MCP local](AGENT-MCP.md) com perfis vazios ou copiados, monitor por UUID, mixer, máscaras, filtros, QR gerado localmente, edição de cenas e prévia/programa. Remoção de perfil exige confirmação no app. Transmissão e contas permanecem sob controle local.
 

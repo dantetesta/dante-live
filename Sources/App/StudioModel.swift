@@ -36,6 +36,7 @@ final class StudioModel: ObservableObject {
     @Published var studioMode = false
     @Published var showingAdd = false
     @Published var showingProfiles = false
+    @Published var requestedProfileRemoval: String?
     @Published private(set) var profiles: [ProductionProfile] = []
     @Published private(set) var selectedProfileID = "default"
     @Published var showingChat = false
@@ -399,50 +400,56 @@ final class StudioModel: ObservableObject {
         notice = "Perfil carregado: \(index.selected.name)"
     }
     func createProfile(name: String) {
+        do { try createProfileForEditing(name: name, copyCurrent: false) }
+        catch { self.error = error.localizedDescription }
+    }
+    func createProfileForEditing(name: String, copyCurrent: Bool) throws {
+        let engine = try requireProfileSwitch()
+        guard var index = profileIndex else { throw StudioError.message("Catálogo de perfis indisponível.") }
+        let previous = copied(dante_engine_save(engine))
+        guard copyCurrent || dante_engine_load(engine, blankProjectJSON) else { throw StudioError.message(copied(dante_engine_last_error(engine))) }
         do {
-            let engine = try requireProfileSwitch()
-            guard var index = profileIndex else { throw StudioError.message("Catálogo de perfis indisponível.") }
-            let previous = copied(dante_engine_save(engine))
-            guard dante_engine_load(engine, blankProjectJSON) else { throw StudioError.message(copied(dante_engine_last_error(engine))) }
-            do {
-                let profile = try index.create(name: name, project: copied(dante_engine_save(engine)))
-                guard let directory = index.directory(for: profile.id) else { throw StudioError.message("Pasta do perfil indisponível.") }
-                finishProfileChange(index, store: try ProjectStore(directory: directory))
-            } catch {
-                _ = dante_engine_load(engine, previous)
-                refresh()
-                throw error
-            }
-        } catch { self.error = error.localizedDescription }
+            let profile = try index.create(name: name, project: copied(dante_engine_save(engine)))
+            guard let directory = index.directory(for: profile.id) else { throw StudioError.message("Pasta do perfil indisponível.") }
+            finishProfileChange(index, store: try ProjectStore(directory: directory))
+        } catch {
+            if !copyCurrent { _ = dante_engine_load(engine, previous) }
+            refresh()
+            throw error
+        }
     }
     func selectProfile(_ id: String) {
+        do { try selectProfileForEditing(id) }
+        catch { self.error = error.localizedDescription }
+    }
+    func selectProfileForEditing(_ id: String) throws {
         guard id != selectedProfileID else { return }
+        let engine = try requireProfileSwitch()
+        guard var index = profileIndex, let directory = index.directory(for: id) else { throw StudioError.message("Perfil não encontrado.") }
+        let targetStore = try ProjectStore(directory: directory)
+        guard let saved = try targetStore.load() else { throw StudioError.message("Este perfil não contém um projeto salvo.") }
+        try validateNoInlineSecrets(jsonObject(saved.json))
+        let previous = copied(dante_engine_save(engine))
+        guard dante_engine_load(engine, saved.json) else { throw StudioError.message(copied(dante_engine_last_error(engine))) }
         do {
-            let engine = try requireProfileSwitch()
-            guard var index = profileIndex, let directory = index.directory(for: id) else { throw StudioError.message("Perfil não encontrado.") }
-            let targetStore = try ProjectStore(directory: directory)
-            guard let saved = try targetStore.load() else { throw StudioError.message("Este perfil não contém um projeto salvo.") }
-            try validateNoInlineSecrets(jsonObject(saved.json))
-            let previous = copied(dante_engine_save(engine))
-            guard dante_engine_load(engine, saved.json) else { throw StudioError.message(copied(dante_engine_last_error(engine))) }
-            do {
-                if saved.recovered { try targetStore.preserveRejectedCurrent() }
-                try index.select(id)
-                finishProfileChange(index, store: targetStore)
-            } catch {
-                _ = dante_engine_load(engine, previous)
-                refresh()
-                throw error
-            }
-        } catch { self.error = error.localizedDescription }
+            if saved.recovered { try targetStore.preserveRejectedCurrent() }
+            try index.select(id)
+            finishProfileChange(index, store: targetStore)
+        } catch {
+            _ = dante_engine_load(engine, previous)
+            refresh()
+            throw error
+        }
     }
     func renameProfile(_ id: String, to name: String) {
-        do {
-            guard var index = profileIndex else { throw StudioError.message("Catálogo de perfis indisponível.") }
-            try index.rename(id, to: name)
-            profileIndex = index
-            profiles = index.profiles
-        } catch { self.error = error.localizedDescription }
+        do { try renameProfileForEditing(id, to: name) }
+        catch { self.error = error.localizedDescription }
+    }
+    func renameProfileForEditing(_ id: String, to name: String) throws {
+        guard var index = profileIndex else { throw StudioError.message("Catálogo de perfis indisponível.") }
+        try index.rename(id, to: name)
+        profileIndex = index
+        profiles = index.profiles
     }
     func removeProfile(_ id: String) {
         do {

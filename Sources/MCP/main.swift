@@ -1,47 +1,7 @@
 import Foundation
 import Darwin
 
-private func object(_ properties: [String: Any] = [:], required: [String] = []) -> [String: Any] {
-    ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
-}
-private func string(_ description: String) -> [String: Any] { ["type": "string", "description": description] }
-private func number(_ description: String) -> [String: Any] { ["type": "number", "description": description] }
-private func integer(_ description: String) -> [String: Any] { ["type": "integer", "description": description] }
-
-private let tools: [[String: Any]] = [
-    ["name": "studio_overview", "description": "Lista cenas, cena selecionada e dimensões do canvas. Não revela configurações de transmissão.", "inputSchema": object()],
-    ["name": "scene_items", "description": "Mostra os elementos e suas coordenadas em uma cena, sem credenciais nem configurações privadas.",
-     "inputSchema": object(["scene": string("Nome exato da cena")], required: ["scene"])],
-    ["name": "source_types", "description": "Lista os tipos de fontes permitidos, incluindo elementos visuais, câmera macOS e microfone CoreAudio.", "inputSchema": object()],
-    ["name": "source_options", "description": "Mostra valores padrão e propriedades de um tipo de fonte permitido, incluindo opções de dispositivo.",
-     "inputSchema": object(["type": string("ID retornado por source_types")], required: ["type"])],
-    ["name": "scene_create", "description": "Cria uma cena vazia no projeto local. Disponível somente fora de uma transmissão.",
-     "inputSchema": object(["name": string("Nome exclusivo da nova cena")], required: ["name"])],
-    ["name": "scene_rename", "description": "Renomeia uma cena do projeto local.",
-     "inputSchema": object(["scene": string("Nome atual"), "newName": string("Novo nome")], required: ["scene", "newName"])],
-    ["name": "scene_select", "description": "Seleciona uma cena no editor. Disponível somente fora de uma transmissão.",
-     "inputSchema": object(["scene": string("Nome exato da cena")], required: ["scene"])],
-    ["name": "source_add", "description": "Adiciona uma fonte permitida; consulte source_types e source_options. Câmera e microfone podem solicitar permissão do macOS. Arquivos locais exigem um caminho existente.",
-     "inputSchema": object(["scene": string("Cena de destino"), "type": string("ID da fonte"), "name": string("Nome exclusivo"),
-                            "settings": ["type": "object", "description": "Configurações OBS da fonte", "additionalProperties": true]],
-                           required: ["scene", "type", "name", "settings"])],
-    ["name": "source_update", "description": "Atualiza propriedades de uma fonte existente da lista permitida, incluindo câmera ou microfone. Não controla a transmissão.",
-     "inputSchema": object(["name": string("Nome exato da fonte"), "settings": ["type": "object", "additionalProperties": true]], required: ["name", "settings"])],
-    ["name": "source_reuse", "description": "Reutiliza numa cena uma fonte existente, inclusive câmera ou microfone configurados, preservando o UUID e controles compartilhados. Não cria outra captura.",
-     "inputSchema": object(["scene": string("Cena de destino"), "name": string("Nome da fonte existente")], required: ["scene", "name"])],
-    ["name": "item_transform", "description": "Posiciona, dimensiona proporcionalmente, gira ou recorta um elemento por ID. Campos omitidos mantêm o valor anterior.",
-     "inputSchema": object(["scene": string("Cena"), "id": integer("ID retornado por scene_items"),
-                            "x": number("Posição horizontal em pixels"), "y": number("Posição vertical em pixels"),
-                            "scaleX": number("Escala horizontal"), "scaleY": number("Escala vertical"),
-                            "rotation": number("Graus"), "cropLeft": integer("Recorte esquerdo"),
-                            "cropRight": integer("Recorte direito"), "cropTop": integer("Recorte superior"),
-                            "cropBottom": integer("Recorte inferior")], required: ["scene", "id"])],
-    ["name": "item_visibility", "description": "Mostra ou oculta um elemento da cena por ID.",
-     "inputSchema": object(["scene": string("Cena"), "id": integer("ID do elemento"), "visible": ["type": "boolean"]], required: ["scene", "id", "visible"])],
-    ["name": "item_order", "description": "Altera a posição de uma fonte na pilha da cena, de 0 até a última posição.",
-     "inputSchema": object(["scene": string("Cena"), "id": integer("ID do elemento"), "index": integer("Nova posição na lista")], required: ["scene", "id", "index"])],
-    ["name": "studio_undo", "description": "Desfaz a última edição do projeto local, se possível.", "inputSchema": object()]
-]
+private let tools = AgentCatalog.tools
 
 private func json(_ value: Any) -> Data? {
     guard JSONSerialization.isValidJSONObject(value) else { return nil }
@@ -49,7 +9,9 @@ private func json(_ value: Any) -> Data? {
 }
 
 private func respond(_ value: [String: Any]) {
-    guard let data = json(value), data.count < AgentWire.maxMessage else { return }
+    // stdout can contain both the text and structured encoding of a valid socket response.
+    // Never drop a JSON-RPC reply just because those encodings together exceed 64 KiB.
+    guard let data = json(value) else { return }
     FileHandle.standardOutput.write(data)
     FileHandle.standardOutput.write(Data([10]))
 }
@@ -105,8 +67,8 @@ while let line = inputLine() {
         initialized = true
         respond(["jsonrpc": "2.0", "id": id, "result": [
             "protocolVersion": "2025-11-25", "capabilities": ["tools": [:] as [String: Any]],
-            "serverInfo": ["name": "dante-live", "title": "Dante Live", "version": "1.0.0"],
-            "instructions": "Controle local de cenas. Leia studio_overview, scene_items e source_options antes de editar. As edições são bloqueadas durante a live."
+            "serverInfo": ["name": "dante-live", "title": "Dante Live", "version": "1.1.0"],
+            "instructions": "Confira studio_overview e o perfil ativo antes de editar. Consulte scene_items, source_options e display_list. A live, sua preparação e a contagem regressiva bloqueiam edições."
         ]])
     case "ping":
         respond(["jsonrpc": "2.0", "id": id, "result": [:] as [String: Any]])
@@ -119,6 +81,7 @@ while let line = inputLine() {
             respond(error(id, -32602, "Ferramenta ou argumentos inválidos.")); continue
         }
         do {
+            try AgentCatalog.validate(name, arguments)
             let result = try appCall(name, arguments)
             let content = String(data: json(result) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
             respond(["jsonrpc": "2.0", "id": id, "result": ["content": [["type": "text", "text": content]], "structuredContent": result, "isError": false]])

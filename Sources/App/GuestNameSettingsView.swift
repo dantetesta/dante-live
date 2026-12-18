@@ -51,7 +51,7 @@ struct GuestNameSettingsView: View {
                 Spacer()
                 Text("\(Int(settings.number("fontSize",48))) px").monospacedDigit().foregroundStyle(.secondary)
             }
-            Slider(value:Binding(get:{settings.number("fontSize",48)},set:{settings["fontSize"]=Int($0);onEdit(false)}),in:18...120,step:1)
+            Slider(value:Binding(get:{settings.number("fontSize",48)},set:{settings["fontSize"]=Int($0);onEdit(false)}),in:18...120,step:1).studioSlider().accessibilityLabel("Tamanho da fonte")
             GraphicColorPicker(title:"Destaque",settings:$settings,key:"accent",fallback:0x51D4DF) {onEdit(true)}
             GraphicColorPicker(title:"Fundo",settings:$settings,key:"background",fallback:0x121923) {onEdit(true)}
             GraphicColorPicker(title:"Texto",settings:$settings,key:"ink",fallback:0xFFFFFF) {onEdit(true)}

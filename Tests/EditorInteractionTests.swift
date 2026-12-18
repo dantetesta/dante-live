@@ -8,6 +8,7 @@ var appVersion: String { "test" }
     @MainActor static func main() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         checkStudioLayoutAndLiveSteps()
+        try await checkStudioGainControl()
         // SwiftUI can finish scheduled rendering after a cacheDisplay call. Keep
         // preview windows alive through the test process to avoid tearing down
         // their view graphs while those jobs still reference them.
@@ -95,6 +96,20 @@ var appVersion: String { "test" }
         precondition(model.items.map(\.sceneItemID) == reordered)
         let table = NSTableView(); table.addTableColumn(NSTableColumn(identifier:NSUserInterfaceItemIdentifier("source")))
         let controller = SourceListView.Coordinator(model:model); controller.table = table; controller.update(model)
+        if #available(macOS 26, *) {
+            for glass in [true, false] {
+                controller.update(model, glass: glass)
+                let cell = controller.tableView(table, viewFor: nil, row: 0)!
+                let buttons = cell.subviews.compactMap { $0 as? NSButton }
+                precondition(buttons.count == 2)
+                for button in buttons {
+                    precondition(button.bezelStyle == (glass ? .glass : .rounded))
+                    precondition(button.borderShape == .circle)
+                    precondition(button.accessibilityLabel()?.isEmpty == false)
+                }
+            }
+            print("PASS: source eye and lock buttons, native glass and solid alternative with accessible names")
+        }
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let writer = controller.tableView(table,pasteboardWriterForRow:0)!
@@ -196,10 +211,47 @@ var appVersion: String { "test" }
         let reopened = try ProductionProfiles(directory: directory)
         precondition(reopened.selectedID == interviewsID && reopened.selected.name == "Conversas")
         precondition(model.undoCount == 0 && model.redoCount == 0)
+        try checkAgentEditor(model)
         print("PASS: production profiles isolate scene collections, persist last selection and rename, clear cross-profile history")
         model.shutdown()
         print("PASS: actual engine reorder, one-step undo/redo, stable selection, stale/invalid order rejection, save/load and source-bound edits; no physical devices or public output")
     }
+}
+
+@MainActor private func checkStudioGainControl() async throws {
+    final class Value { var gain = -12.0 }
+    let value = Value()
+    let binding = Binding<Double>(get: { value.gain }, set: { value.gain = $0 })
+    let root = VerticalGainSlider(value: binding, name: "Canal de teste")
+        .frame(width: 32).studioSlider(vertical: true).frame(height: 158)
+    let host = NSHostingView(rootView: root)
+    let window = NSWindow(contentRect: NSRect(x: -2000, y: -2000, width: 44, height: 158),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+    func fader(in view: NSView) -> NSSlider? {
+        if let slider = view as? NSSlider { return slider }
+        for child in view.subviews {
+            if let slider = fader(in: child) { return slider }
+        }
+        return nil
+    }
+    let timeout = ContinuousClock.now.advanced(by: .seconds(2))
+    while fader(in: host) == nil && ContinuousClock.now < timeout {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    guard let slider = fader(in: host) else { preconditionFailure("Missing AppKit volume slider") }
+    precondition(slider.isVertical && slider.isContinuous && slider.isEnabled)
+    precondition(slider.minValue == -60 && slider.maxValue == AudioBoostScale.maximumDecibels)
+    precondition(slider.doubleValue == -12 && slider.accessibilityLabel() == "Volume de Canal de teste")
+    for target in [-60.0, -18.5, 0.0, AudioBoostScale.maximumDecibels] {
+        slider.doubleValue = target
+        precondition(slider.sendAction(slider.action, to: slider.target))
+        precondition(abs(value.gain - target) < 0.0001)
+    }
+    print("PASS: native vertical fader, accessibility name, continuous gain, silence, unity and maximum boost")
 }
 
 @MainActor private func checkStudioLayoutAndLiveSteps() {
@@ -246,4 +298,117 @@ var appVersion: String { "test" }
     state.creationUncertain = true
     precondition(LivePreparationStep(state: state, event: nil) == .verify)
     print("PASS: compact and desktop layouts, mixer bounds, panel sizing and YouTube preparation states")
+}
+
+private extension EditorInteractionTests {
+    @MainActor static func checkAgentEditor(_ model: StudioModel) throws {
+        @discardableResult func call(_ tool: String, _ args: [String:Any] = [:]) throws -> [String:Any] {
+            try AgentTools.execute(tool, arguments: args, model: model)
+        }
+        func reject(_ tool: String, _ args: [String:Any]) {
+            do { try call(tool,args); preconditionFailure("Unexpected success: \(tool)") } catch {}
+        }
+        let initial = model.selectedProfileID
+        let scene = model.sceneName
+        let profile = try call("profile_create", ["name":"Natal QA","copyCurrent":true])
+        let id = profile.string("profileID")
+        precondition(!id.isEmpty && id != initial && model.sceneName == scene)
+        reject("profile_select",["profileID":"not-a-profile"])
+        reject("profile_create",["name":"Natal QA"])
+        try call("profile_rename",["profileID":id,"newName":"Natal separado"])
+        let listing = try call("profile_list")
+        precondition(listing.array("profiles").contains { $0.string("name") == "Natal separado" })
+        reject("profile_request_removal",["profileID":"default"])
+        reject("profile_request_removal",["profileID":id])
+        let new = "Cópia MCP"
+        try call("scene_duplicate",["scene":scene,"name":new])
+        try call("scene_order",["scene":new,"index":0])
+        precondition(model.scenes.first?.string("name") == new)
+        try call("studio_mode",["enabled":true])
+        let program = model.state.string("programScene")
+        try call("scene_select",["scene":new])
+        precondition(model.studioMode && model.sceneName == new && model.state.string("programScene") == program)
+        try call("studio_take",["transition":"cut"])
+        precondition(model.state.string("programScene") == new)
+        try call("studio_mode",["enabled":false])
+        let dis = try call("display_list")
+        precondition(dis.array("displays").allSatisfy { !$0.string("display_uuid").isEmpty && $0["title"] == nil })
+        let display = ["display_uuid":"unit-display"]
+        let capture = try AgentTools.monitorSettings(display,available:[display],authorized:true,creating:true)
+        precondition(capture.flag("hide_obs") && capture.flag("show_cursor") && capture.string("display_uuid") == "unit-display")
+        do {
+            _ = try AgentTools.monitorSettings(display,available:[display],authorized:false,creating:true)
+            preconditionFailure("Missing screen permission must block monitor creation")
+        } catch {}
+        let screen = try call("source_options",["type":"screen_capture"])
+        precondition(screen["displays"] != nil && screen["window"] == nil)
+        for bad: [String:Any] in [[:],["display_uuid":"unknown"],["type":1,"window":1],["application":"other"]] {
+            reject("source_add",["scene":new,"name":"Denied","type":"screen_capture","settings":bad])
+        }
+        let qr: [String:Any] = ["qrType":"url","qrValue":"https://academy.dantetesta.com.br/"]
+        let code = try call("source_add",["scene":new,"type":"dante_qrcode","name":"QR de teste","settings":qr])
+        let qid = code.sceneItemID
+        let target: [String:Any] = ["scene":new,"id":qid]
+        precondition(qid > 0)
+        let rendered = model.properties(name:"QR de teste").object("settings")
+        precondition(!rendered.string("imagePNG").isEmpty && rendered.string("qrPayload")==qr.string("qrValue"))
+        try call("source_update",["name":"QR de teste","settings":["qrValue":"https://example.org"]])
+        precondition(model.properties(name:"QR de teste").object("settings").string("qrPayload")=="https://example.org")
+        try call("source_rename",["name":"QR de teste","newName":"Meu QR"])
+        reject("source_update",["name":"Meu QR","settings":["imagePNG":"invalid"]])
+        reject("item_order",["scene":new,"id":qid,"index":true])
+        reject("item_layout",["scene":new,"id":qid,"mode":"remove"])
+        try call("item_layout",["scene":new,"id":qid,"mode":"center"])
+        try call("item_lock",["scene":new,"id":qid,"locked":true])
+        reject("item_remove",["scene":new,"id":qid,"confirm":true])
+        try call("item_lock",["scene":new,"id":qid,"locked":false])
+        let safe = try call("scene_items",["scene":new])
+        precondition(!jsonString(safe).contains("imagePNG") && !jsonString(safe).contains("example.org"))
+        let types = try call("filter_types").array("filters")
+        guard let filter = types.first(where: { $0.string("id") == "crop_filter" }) else {
+            preconditionFailure("Missing native crop filter")
+        }
+        try call("filter_add",["name":"Meu QR","filter":"Recorte QA","type":filter.string("id"),"settings":["left":1]])
+        try call("filter_update",["name":"Meu QR","filter":"Recorte QA","enabled":false])
+        reject("filter_remove",["name":"Meu QR","filter":"Recorte QA","confirm":false])
+        try call("filter_remove",["name":"Meu QR","filter":"Recorte QA","confirm":true])
+        reject("audio_set",["name":"Meu QR","muted":true])
+        reject("camera_mask",["name":"Meu QR","shape":"circle"])
+        let audio = try call("source_add",["scene":new,"name":"Aba QA local","type":"dante_browser_tab_audio","settings":[:]])
+        precondition(audio.sceneItemID > 0)
+        try call("audio_set",["name":"Aba QA local","muted":true,"gainDB":-6,"syncMS":24])
+        let first = try call("scene_items",["scene":new,"limit":1])
+        precondition(first.array("items").count == 1 && first.number("nextOffset") == 1)
+        reject("scene_items",["scene":new,"limit":0])
+        let channels = try call("scene_items",["scene":new]).array("items")
+        precondition(channels.contains { $0.string("name") == "Aba QA local" && $0.flag("muted") && $0.number("syncMS") == 24 })
+        reject("audio_set",["name":"Aba QA local","tracks":64])
+        reject("item_remove",target)
+        try call("item_remove",["scene":new,"id":qid,"confirm":true])
+        try call("studio_undo")
+        try call("studio_redo")
+        reject("scene_delete",["scene":new,"confirm":false])
+        try call("scene_delete",["scene":new,"confirm":true])
+        reject("canvas_set",["width":721,"height":480,"fps":30])
+        try call("profile_select",["profileID":initial])
+        precondition(model.selectedProfileID == initial && model.sceneName == scene)
+        let empty = try call("profile_create",["name":"Em branco"])
+        precondition(model.items.isEmpty && empty.string("profileID") != initial)
+        try call("profile_select",["profileID":initial])
+        let mutation = ["name":"Nunca criar"]
+        model.pendingLive = LiveLaunch(channel:"QA",title:"QA",server:"",key:"")
+        reject("scene_create",mutation)
+        model.pendingLive = nil
+        model.countdown.start(interval:.seconds(60)) { preconditionFailure("unexpected countdown completion") }
+        reject("profile_create",mutation)
+        reject("scene_create",mutation)
+        model.countdown.cancel()
+        model.preparingLive = true
+        reject("scene_create",mutation)
+        model.preparingLive = false
+        model.updateInstalling = true
+        reject("scene_create",mutation)
+        model.updateInstalling = false
+        print("PASS: MCP profiles, displays, screen rejection, scene editing, studio mode, QR rendering, mixer, filters, redaction and countdown locks")
+    }
 }

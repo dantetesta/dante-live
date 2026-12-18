@@ -15,10 +15,10 @@ struct LiveSetupView: View {
                     ForEach(LiveQuality.allCases) { Text($0.title).tag($0.rawValue) }
                     Text("Personalizado • ajustes atuais").tag("custom")
                     ForEach(settings.document.presets) { Text($0.name).tag($0.id.uuidString) }
-                }
+                }.studioPicker()
                 Picker("Movimento", selection: Binding(get: { settings.video.fps }, set: { settings.changeFPS($0) })) {
                     ForEach(Array(Set([24,30,60,settings.video.fps])).sorted(), id: \.self) { Text("\($0) FPS").tag($0) }
-                }
+                }.studioPicker()
                 Text("\(settings.video.width) × \(settings.video.height) • \(settings.video.fps) FPS • H.264 \(settings.video.bitrate) kbps • AAC \(settings.video.audioBitrate) kbps")
                     .font(.callout.weight(.medium))
                 Text("Selecionar um preset aplica os ajustes automaticamente. Personalize resolução e codificação na aba Vídeo e áudio. O enquadramento das fontes é preservado.")

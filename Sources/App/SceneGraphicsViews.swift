@@ -45,7 +45,7 @@ struct MarqueeSettingsView: View {
     private func gradientSlider(_ title: String, key: String, fallback: Double, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack { Text(title); Spacer(); Text("\(Int(settings.number(key, fallback)))%").monospacedDigit().foregroundStyle(.secondary) }
-            Slider(value: gradientStop(key, fallback: fallback), in: range, step: 1).accessibilityLabel(title)
+            Slider(value: gradientStop(key, fallback: fallback), in: range, step: 1).studioSlider().accessibilityLabel(title)
         }
     }
     var body: some View {
@@ -64,14 +64,14 @@ struct MarqueeSettingsView: View {
                 slider("Intervalo entre frases", key: "phraseInterval", range: 1...30, fallback: 5, unit: "s")
                 Picker("Entrada da frase", selection: Binding(get: { Int(settings.number("slideDirection")) }, set: { settings["slideDirection"] = $0; onEdit(true) })) {
                     Text("Sobe").tag(0); Text("Desce").tag(1)
-                }
+                }.studioPicker()
                 Text("As frases se alternam no intervalo escolhido. Uma linha longa se ajusta à largura e à altura da faixa.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 slider("Velocidade", key: "speed", range: 0...500, fallback: 90, unit: "px/s")
                 Picker("Sentido", selection: Binding(get: { Int(settings.number("scrollDirection")) }, set: { settings["scrollDirection"] = $0; onEdit(true) })) {
                     Text("Direita → esquerda").tag(0); Text("Esquerda → direita").tag(1)
-                }
+                }.studioPicker()
                 Text(settings.number("speed", 90) == 0 ? "Texto parado. Aumente a velocidade para rolar." : "Rolagem contínua em repetição.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -89,15 +89,15 @@ struct MarqueeSettingsView: View {
             Toggle("Gradiente de duas cores", isOn: flag("gradientEnabled"))
             ColorPicker(settings.flag("gradientEnabled") ? "Cor inicial" : "Cor da faixa", selection: color("background", fallback: 0x142632), supportsOpacity: false)
             HStack { Text(settings.flag("gradientEnabled") ? "Opacidade inicial" : "Opacidade da faixa"); Spacer(); Text("\(Int(opacity("backgroundOpacity").wrappedValue * 100))%").monospacedDigit().foregroundStyle(.secondary) }
-            Slider(value: opacity("backgroundOpacity"), in: 0...1).accessibilityLabel("Opacidade da primeira cor da faixa")
+            Slider(value: opacity("backgroundOpacity"), in: 0...1).studioSlider().accessibilityLabel("Opacidade da primeira cor da faixa")
             if settings.flag("gradientEnabled") {
                 ColorPicker("Cor final", selection: color("gradientEndColor", fallback: 0x35B8C8), supportsOpacity: false)
                 HStack { Text("Opacidade final"); Spacer(); Text("\(Int(opacity("gradientEndOpacity").wrappedValue * 100))%").monospacedDigit().foregroundStyle(.secondary) }
-                Slider(value: opacity("gradientEndOpacity"), in: 0...1).accessibilityLabel("Opacidade final da faixa")
+                Slider(value: opacity("gradientEndOpacity"), in: 0...1).studioSlider().accessibilityLabel("Opacidade final da faixa")
                 Picker("Direção do gradiente", selection: Binding(get: { Int(settings.number("gradientAxis")) }, set: { settings["gradientAxis"] = $0; onEdit(true) })) {
                     Text("Esquerda → direita").tag(0); Text("Direita → esquerda").tag(1)
                     Text("Cima → baixo").tag(2); Text("Baixo → cima").tag(3)
-                }
+                }.studioPicker()
                 gradientSlider("Início do gradiente", key: "gradientStart", fallback: 0, range: 0...95)
                 gradientSlider("Fim do gradiente", key: "gradientEndPosition", fallback: 100, range: 5...100)
                 Text("Antes do início, prevalece a primeira cor; após o fim, a segunda. A transparência revela as fontes abaixo.")
@@ -109,7 +109,7 @@ struct MarqueeSettingsView: View {
     func slider(_ title: String, key: String, range: ClosedRange<Double>, fallback: Double, unit: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack { Text(title); Spacer(); Text("\(Int(settings.number(key, fallback))) \(unit)").monospacedDigit().foregroundStyle(.secondary) }
-            Slider(value: Binding(get: { min(range.upperBound, max(range.lowerBound, settings.number(key, fallback))) }, set: { settings[key] = $0.rounded(); onEdit(false) }), in: range).accessibilityLabel(title)
+            Slider(value: Binding(get: { min(range.upperBound, max(range.lowerBound, settings.number(key, fallback))) }, set: { settings[key] = $0.rounded(); onEdit(false) }), in: range).studioSlider().accessibilityLabel(title)
         }
     }
 }
@@ -129,11 +129,11 @@ struct QRCodeSettingsView: View {
             }
             Picker("Tipo", selection: text("qrType", fallback: "url")) {
                 Text("Link / site").tag("url"); Text("Texto").tag("text"); Text("Pix").tag("pix")
-            }
+            }.studioPicker()
             if settings.string("qrType", "url") == "pix" {
                 Picker("Tipo de chave", selection: text("pixKeyType", fallback: "email")) {
                     Text("E-mail").tag("email"); Text("Telefone").tag("phone"); Text("CPF").tag("cpf"); Text("CNPJ").tag("cnpj"); Text("Aleatória").tag("random")
-                }
+                }.studioPicker()
                 field("Chave Pix cadastrada", key: "pixKey")
                 field("Nome do recebedor", key: "pixName")
                 field("Cidade", key: "pixCity")
@@ -142,7 +142,7 @@ struct QRCodeSettingsView: View {
             } else {
                 field(settings.string("qrType", "url") == "url" ? "Link completo" : "Conteúdo", key: "qrValue", placeholder: settings.string("qrType", "url") == "url" ? "https://seusite.com.br" : "Sua mensagem")
             }
-            Picker("Estilo", selection: text("qrStyle", fallback: "square")) { Text("Clássico").tag("square"); Text("Arredondado").tag("round"); Text("Pontos").tag("dots") }
+            Picker("Estilo", selection: text("qrStyle", fallback: "square")) { Text("Clássico").tag("square"); Text("Arredondado").tag("round"); Text("Pontos").tag("dots") }.studioPicker()
             GraphicColorPicker(title: "Cor do código", settings: $settings, key: "qrInk", fallback: 0x102632) { changed() }
             GraphicColorPicker(title: "Cor do fundo", settings: $settings, key: "qrBackground", fallback: 0xFFFFFF) { changed() }
             HStack {
@@ -151,7 +151,7 @@ struct QRCodeSettingsView: View {
             }
             Text("O logo ocupa uma pequena área central. Cores e desenho são verificados por leitura automática antes de aplicar.").font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).font(.callout).foregroundStyle(.red).accessibilityLabel("Erro: \(error)") }
-            Button(generating ? "Verificando leitura…" : "Gerar e aplicar QR Code", action: generate).buttonStyle(.borderedProminent).disabled(generating)
+            Button(generating ? "Verificando leitura…" : "Gerar e aplicar QR Code", action: generate).studioAction(prominent: true).disabled(generating)
             if pending { Text("Alterações ainda não aplicadas à cena.").font(.caption).foregroundStyle(.orange) }
             Text("Redimensione pelas alças do canvas. Preserve o formato quadrado e a margem clara para facilitar a leitura na live.").font(.caption).foregroundStyle(.secondary)
         }.disabled(generating).onDisappear { generation?.cancel(); generation = nil; generating = false }

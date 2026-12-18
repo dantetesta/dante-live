@@ -46,7 +46,7 @@ struct LivePreparationView: View {
                 } description: {
                     Text("Na guia Conta YouTube, importe a configuração Google e conecte o canal onde você vai transmitir.")
                 } actions: {
-                    Button("Conectar YouTube") { model.outputTab = "youtube" }.buttonStyle(.borderedProminent)
+                    Button("Conectar YouTube") { model.outputTab = "youtube" }.studioAction(prominent: true)
                 }
             } else {
                 GeometryReader { geometry in
@@ -96,7 +96,7 @@ struct LivePreparationView: View {
             HStack(spacing: 10) {
                 Label(settings.selectedChannel?.name ?? "Conexão RTMP manual", systemImage: "antenna.radiowaves.left.and.right").font(.headline)
                 Spacer()
-                Button("Configurar conexão") { model.outputTab = "connection" }
+                Button("Configurar conexão") { model.outputTab = "connection" }.studioAction()
             }
             if settings.document.server.isEmpty {
                 Label("Informe o servidor e a chave na guia Conexão antes de transmitir.", systemImage: "exclamationmark.triangle")
@@ -124,7 +124,7 @@ struct LivePreparationView: View {
                 Spacer()
                 Button("Salvar preparação") {
                     if settings.saveManualDraft() { settings.edit({ $0.youtubeMode = false }, immediate: true); model.showingOutput = false }
-                }.buttonStyle(.borderedProminent)
+                }.studioAction(prominent: true)
                     .disabled(locked || settings.manualDraft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || settings.manualDraft.title.count > 100 || settings.manualDraft.description.utf8.count > 5_000)
             }
         }
@@ -179,7 +179,7 @@ struct LivePreparationView: View {
     private var channel: some View {
         Picker("Canal", selection: Binding(get: { youtube.preferences.selectedAccount ?? "" }, set: { youtube.selectAccount($0) })) {
             ForEach(youtube.preferences.accounts) { Text($0.name).tag($0.id) }
-        }.pickerStyle(.menu).lineLimit(1).frame(maxWidth: 236).help(youtube.account?.name ?? "Canal")
+        }.studioPicker().lineLimit(1).frame(maxWidth: 236).help(youtube.account?.name ?? "Canal")
     }
     private func newLive() {
         guard youtube.newDraft() else { return }
@@ -212,10 +212,8 @@ struct LivePreparationView: View {
         return Button { editorPage = id } label: {
             Label(title, systemImage: icon).font(.system(size: 14, weight: .semibold))
                 .frame(maxWidth: .infinity).padding(.vertical, 12)
-                .foregroundStyle(selected ? Color.accentColor : .secondary)
-                .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 9))
                 .contentShape(RoundedRectangle(cornerRadius: 9))
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? [.isSelected] : [])
+        }.buttonStyle(.plain).studioSelection(selected)
     }
     private var details: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -254,7 +252,7 @@ struct LivePreparationView: View {
                         Text("Categoria").fontWeight(.medium)
                         Picker("Categoria", selection: draft(\.category)) {
                             Text("Pessoas e blogs").tag("22"); Text("Educação").tag("27"); Text("Ciência e tecnologia").tag("28"); Text("Entretenimento").tag("24"); Text("Jogos").tag("20"); Text("Música").tag("10"); Text("Notícias e política").tag("25")
-                        }.labelsHidden().controlSize(.large)
+                        }.studioPicker().labelsHidden().controlSize(.large)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Palavras-chave").fontWeight(.medium)
@@ -294,7 +292,7 @@ struct LivePreparationView: View {
                     Text("Ultrabaixo • interação com o chat").tag("ultraLow")
                     Text("Baixo • equilíbrio").tag("low")
                     Text("Normal • maior tolerância / 4K").tag("normal")
-                }.labelsHidden().controlSize(.large)
+                }.studioPicker().labelsHidden().controlSize(.large)
                 Text(youtube.state.draft.latency == "ultraLow" ? "Para conversar com o chat. Ainda há alguns segundos de atraso e a conexão precisa ser estável." : youtube.state.draft.latency == "low" ? "Equilibra interação e tolerância a oscilações da conexão." : "Mais tolerante a oscilações, com maior atraso. Use este modo para 4K.")
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("O retorno dos convidados é direto pelo Dante.").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -541,7 +539,7 @@ struct LiveScheduleView: View {
                     youtube.editDraft { $0.scheduledAt = date }
                     youtube.flush()
                     onSchedule()
-                }.buttonStyle(.borderedProminent).disabled(date <= Date() || !youtube.canEditDraft)
+                }.studioAction(prominent: true).disabled(date <= Date() || !youtube.canEditDraft)
             }
         }.padding(24).frame(width: 560).background(Color(nsColor: .windowBackgroundColor))
             .onAppear { date = max(youtube.state.draft.scheduledAt, Date().addingTimeInterval(300)) }

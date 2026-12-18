@@ -16,7 +16,7 @@ struct ProductionProfilesView: View {
                 Spacer()
                 Button("Novo perfil…", systemImage: "plus") {
                     model.askName(title: "Novo perfil de produção") { model.createProfile(name: $0) }
-                }.buttonStyle(.borderedProminent).disabled(!model.canSwitchProfile)
+                }.studioAction(prominent: true).disabled(!model.canSwitchProfile)
             }
             ScrollView {
                 LazyVStack(spacing: 10) {
@@ -36,7 +36,7 @@ struct ProductionProfilesView: View {
                             }
                             if profile.id != model.selectedProfileID {
                                 Button("Carregar") { model.selectProfile(profile.id) }
-                                    .buttonStyle(.borderedProminent)
+                                    .studioAction(prominent: true)
                                     .disabled(!model.canSwitchProfile)
                             } else {
                                 Label("Ativo", systemImage: "checkmark.circle.fill")
@@ -65,6 +65,14 @@ struct ProductionProfilesView: View {
         }
         .padding(24)
         .frame(width: 720, height: 480)
+        .onChange(of: model.requestedProfileRemoval, initial: true) { _, id in
+            guard let id else { return }
+            model.requestedProfileRemoval = nil
+            guard !confirmingRemoval, model.canSwitchProfile, id != "default", id != model.selectedProfileID,
+                  let profile = model.profiles.first(where: { $0.id == id }) else { return }
+            profileToRemove = profile
+            confirmingRemoval = true
+        }
         .alert("Remover perfil?", isPresented: $confirmingRemoval, presenting: profileToRemove) { profile in
             Button("Cancelar", role: .cancel) {}
             Button("Remover", role: .destructive) { model.removeProfile(profile.id) }

@@ -19,7 +19,8 @@ import AppKit
 
 struct MixerView: View {
     @ObservedObject var model: StudioModel
-    @StateObject private var meters = AudioMeterModel()
+    // Only the level bars observe the 30 Hz signal. Keep the glass controls stable.
+    @LegacyState private var meters = AudioMeterModel()
     var channels: [[String: Any]] {
         let items = model.state.array("audio").isEmpty ? model.items.filter { $0.flag("audio") } : model.state.array("audio")
         var seen = Set<String>(); return items.filter { seen.insert($0.string("name")).inserted }
@@ -49,7 +50,7 @@ struct MixerView: View {
 private struct AudioChannelStrip: View {
     @ObservedObject var model: StudioModel
     let channel: [String: Any]
-    @ObservedObject var meters: AudioMeterModel
+    let meters: AudioMeterModel
     let compact: Bool
     private var name: String { channel.string("name") }
     private var muted: Bool { channel.flag("muted") }
@@ -67,7 +68,7 @@ private struct AudioChannelStrip: View {
                 Spacer()
                 Toggle(isOn: Binding(get: { model.watchesMicrophone(channel) }, set: { model.setMicrophoneWatch(channel, enabled: $0) })) {
                     Image(systemName: model.watchesMicrophone(channel) ? "bell.badge.fill" : "bell.slash")
-                }.toggleStyle(.button).buttonStyle(.plain).help("Alertar se esta fonte ficar sem sinal por 30 segundos durante a live").accessibilityLabel("Alerta de silêncio para \(name)")
+                }.toggleStyle(.button).controlSize(.small).studioIconAction().help("Alertar se esta fonte ficar sem sinal por 30 segundos durante a live").accessibilityLabel("Alerta de silêncio para \(name)")
             }
             if !compact {
                 Text(model.guests.displayName(for: name)).font(.callout.weight(.semibold)).lineLimit(2).frame(height: 32).frame(maxWidth: .infinity, alignment: .leading).help(name)
@@ -83,20 +84,26 @@ private struct AudioChannelStrip: View {
             HStack(spacing: 10) {
                 VerticalGainSlider(value: Binding(get: { max(-60,min(AudioBoostScale.maximumDecibels,gain)) }, set: { value in
                     _ = model.command("audio.set", ["name": name, "volume": value <= -60 ? 0 : pow(10,value/20)], undo: false)
-                }), name: name).frame(width: 26)
-                AudioLevelBars(levels: meters.levels.object(name), muted: muted).frame(width: 77)
+                }), name: name)
+                    .frame(width: compact ? 26 : 32)
+                    .studioSlider(vertical: true, compact: compact)
+                AudioLevelBars(meters: meters, name: name, muted: muted).frame(width: 77)
             }.frame(maxHeight: .infinity)
             Button {
                 _ = model.command("audio.set", ["name": name, "muted": !muted], undo: false)
-            } label: { Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.title3).foregroundStyle(muted ? Color.red : .primary).frame(maxWidth: .infinity).padding(.vertical, 4) }
-                .buttonStyle(.plain).help(muted ? "Ativar áudio" : "Silenciar").accessibilityLabel("\(muted ? "Ativar" : "Silenciar") \(name)")
-        }.padding(compact ? 6 : 12).background(model.guests.participantSlot(for:name).map { participantColor($0).opacity(0.10) } ?? Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+            } label: { Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.body.weight(.medium)).foregroundStyle(muted ? Color.red : .primary).frame(maxWidth: .infinity) }
+                .controlSize(compact ? .small : .regular).studioAction().help(muted ? "Ativar áudio" : "Silenciar").accessibilityLabel("\(muted ? "Ativar" : "Silenciar") \(name)")
+        }.padding(compact ? 6 : 12)
+            .studioPanelSurface(radius: compact ? 14 : 19)
+            .background(model.guests.participantSlot(for:name).map { participantColor($0).opacity(0.14) } ?? .clear, in: RoundedRectangle(cornerRadius: compact ? 14 : 19))
             .overlay(alignment:.top) { if let slot=model.guests.participantSlot(for:name) { Capsule().fill(participantColor(slot)).frame(height:3).padding(.horizontal,12) } }
     }
 }
 
 private struct AudioLevelBars: View {
-    let levels: [String: Any]
+    @ObservedObject var meters: AudioMeterModel
+    let name: String
+    private var levels: [String: Any] { meters.levels.object(name) }
     let muted: Bool
     private func values(_ key: String) -> [Double] { (levels[key] as? [Double]).flatMap { $0.isEmpty ? nil : $0 } ?? [-96,-96] }
     private func fraction(_ db: Double) -> Double { min(1,max(0,(db+60)/60)) }
@@ -129,17 +136,28 @@ private struct AudioLevelBars: View {
     }
 }
 
-private struct VerticalGainSlider: NSViewRepresentable {
+struct VerticalGainSlider: NSViewRepresentable {
     @Binding var value: Double
     let name: String
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSSlider {
-        let slider = NSSlider(frame: NSRect(x:0,y:0,width:26,height:180))
-        slider.minValue = -60; slider.maxValue = AudioBoostScale.maximumDecibels; slider.isContinuous = true
+        let slider = NSSlider()
+        slider.isVertical = true
+        slider.minValue = -60
+        slider.maxValue = AudioBoostScale.maximumDecibels
+        slider.isContinuous = true
+        slider.trackFillColor = .systemTeal
+        if #available(macOS 26, *) { slider.tintProminence = .primary }
         slider.target = context.coordinator; slider.action = #selector(Coordinator.changed(_:))
-        slider.setAccessibilityLabel("Volume de \(name)"); return slider
+        return slider
     }
-    func updateNSView(_ slider: NSSlider, context: Context) { context.coordinator.parent = self; slider.doubleValue = value }
+    func updateNSView(_ slider: NSSlider, context: Context) {
+        context.coordinator.parent = self
+        slider.controlSize = context.environment.controlSize == .large ? .large : .regular
+        slider.isEnabled = context.environment.isEnabled
+        slider.setAccessibilityLabel("Volume de \(name)")
+        if slider.doubleValue != value { slider.doubleValue = value }
+    }
     final class Coordinator: NSObject {
         var parent: VerticalGainSlider
         init(_ parent: VerticalGainSlider) { self.parent = parent }

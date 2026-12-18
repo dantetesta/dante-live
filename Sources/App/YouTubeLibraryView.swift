@@ -97,7 +97,7 @@ struct YouTubeLibraryView: View {
                                     Button(youtube.canTransmitLocal(item) ? "Transmitir" : "Editar preparação") {
                                         selection = "local:" + item.id
                                         choose(transmit: youtube.canTransmitLocal(item))
-                                    }.buttonStyle(.borderedProminent).disabled(!youtube.canOrganizeLibrary || (forTransmission && !youtube.canTransmitLocal(item)))
+                                    }.studioAction(prominent: true).disabled(!youtube.canOrganizeLibrary || (forTransmission && !youtube.canTransmitLocal(item)))
                                     Spacer()
                                 Button(role: .destructive) { pendingRemoval = item } label: {
                                     Label("Remover deste Mac", systemImage: "trash")
@@ -131,12 +131,12 @@ struct YouTubeLibraryView: View {
                                     HStack {
                                         if !hidden {
                                             Button("Transmitir") { selection = event.id; choose(transmit: true) }
-                                                .buttonStyle(.borderedProminent).disabled(!youtube.canOrganizeLibrary || !event.canTransmit)
+                                                .studioAction(prominent: true).disabled(!youtube.canOrganizeLibrary || !event.canTransmit)
                                         }
                                         if hidden { Label("Oculta neste Mac", systemImage: "eye.slash").font(.caption).foregroundStyle(.secondary) }
                                         Spacer()
                                         Menu { visibilityAction(event) } label: { Image(systemName: "ellipsis") }
-                                            .menuStyle(.borderlessButton).fixedSize()
+                                            .studioMenu().controlSize(.small).fixedSize()
                                             .accessibilityLabel("Opções de \(event.title)")
                                     }
                                 }.contextMenu { visibilityAction(event) }
@@ -157,7 +157,7 @@ struct YouTubeLibraryView: View {
                 Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(forTransmission ? "Continuar" : selectedLocal != nil ? "Editar preparação" : "Usar esta seleção") {
                     choose(transmit: forTransmission)
-                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!canContinue)
+                }.studioAction(prominent: true).keyboardShortcut(.defaultAction).disabled(!canContinue)
             }.controlSize(.large).padding(24)
         }.frame(width: sheetSize.width, height: sheetSize.height)
             .background(Color(nsColor: .windowBackgroundColor)).tint(.teal)
@@ -219,7 +219,7 @@ struct YouTubeLibraryView: View {
             Spacer()
             Picker("Canal", selection: Binding(get: { youtube.preferences.selectedAccount ?? "" }, set: { youtube.selectAccount($0) })) {
                 ForEach(youtube.preferences.accounts) { Text($0.name).tag($0.id) }
-            }.frame(maxWidth: 260).disabled(youtube.busy)
+            }.studioPicker().frame(maxWidth: 260).disabled(youtube.busy)
         }.padding(24)
     }
 }

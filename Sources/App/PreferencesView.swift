@@ -42,7 +42,7 @@ struct PreferencesView: View {
             Divider()
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Permitir edição local por IA (MCP)", isOn: $localMCPEnabled).font(.headline)
-                Text("Com o Dante Live aberto, uma IA configurada neste Mac pode ler e editar cenas e elementos. A edição pausa durante a transmissão; iniciar uma live, acessar convidados e ler credenciais não são ferramentas MCP.")
+                Text("A IA local pode gerenciar perfis, cenas, telas, câmeras, microfones e áudio. A edição pausa durante a preparação e a live. Só autorize clientes de confiança. A transmissão exige confirmação no app.")
                     .font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Label(localMCPEnabled && agent.running ? "Conexão local ativa" : "Conexão local desativada",

@@ -90,7 +90,7 @@ struct CanvasFramingControls: View {
                 model.framingItem = active ? nil : item.sceneItemID
             } label: {
                 Label(active ? "Concluir enquadramento" : "Ajustar enquadramento",systemImage:active ? "checkmark" : "crop")
-            }.tint(active ? .orange : .accentColor)
+            }.studioAction(prominent: active).tint(active ? .orange : .accentColor)
                 .disabled(item.flag("locked") || item.number("boundsType") != 0 || item.number("width") <= 0 || item.number("height") <= 0)
             if active {
                 Text("Arraste as alças laranja para recortar. Arraste por dentro para mover o conteúdo. A parte translúcida fica fora do recorte.")
@@ -99,7 +99,7 @@ struct CanvasFramingControls: View {
                     let h=item.number("cropLeft")+item.number("cropRight"),v=item.number("cropTop")+item.number("cropBottom")
                     _ = model.command("item.transform",["scene":model.sceneName,"id":item.sceneItemID,
                         "cropLeft":floor(h/2),"cropRight":h-floor(h/2),"cropTop":floor(v/2),"cropBottom":v-floor(v/2)])
-                }.disabled(item.flag("locked"))
+                }.studioAction().disabled(item.flag("locked"))
                 Text("Esc conclui. A guia translúcida aparece somente no editor.").font(.caption2).foregroundStyle(.secondary)
             }
         }

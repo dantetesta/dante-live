@@ -88,7 +88,7 @@ struct AddSourceView: View {
                 if !reuse {
                     Picker("Categoria", selection: $category) {
                         ForEach(["Todas", "Câmera e tela", "Áudio", "Elementos", "Compatibilidade", "Outras"].filter { categoryName in categoryName == "Todas" || choices.contains(where: { $0.category == categoryName }) }, id: \.self) { Text($0).tag($0) }
-                    }.labelsHidden().frame(width: 145)
+                    }.studioPicker().labelsHidden().frame(width: 145)
                 }
             }
             ScrollView {
@@ -170,7 +170,7 @@ struct AddSourceView: View {
             Text("Câmera e microfone só são abertos ao adicionar.").font(.caption).foregroundStyle(.secondary)
             Spacer()
             Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(reuse ? "Usar nesta cena" : "Adicionar à cena", action: add).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!canAdd)
+            Button(reuse ? "Usar nesta cena" : "Adicionar à cena", action: add).studioAction(prominent: true).keyboardShortcut(.defaultAction).disabled(!canAdd)
         }.controlSize(.large).padding(.horizontal, 24).padding(.vertical, 16)
     }
 

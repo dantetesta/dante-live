@@ -35,7 +35,13 @@ struct PropertyFields: View {
         case 5:
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.caption).foregroundStyle(.secondary)
-                HStack { TextField(label, text: text(key)).textFieldStyle(.roundedBorder); Button("…") { choosePath(key, directory: p.number("pathType") == 2) } }
+                HStack {
+                    TextField(label, text: text(key)).textFieldStyle(.roundedBorder)
+                    let directory = p.number("pathType") == 2
+                    Button { choosePath(key, directory: directory) } label: {
+                        Image(systemName: "ellipsis")
+                    }.studioIconAction().accessibilityLabel(directory ? "Escolher pasta" : "Escolher arquivo")
+                }
             }
         case 6:
             let options = p.array("items")
@@ -47,7 +53,7 @@ struct PropertyFields: View {
                         Text(option.string("name", option.string("label")).isEmpty ? "Selecionar…" : option.string("name", option.string("label")))
                             .tag(index).disabled(option.flag("disabled"))
                     }
-                }.pickerStyle(.menu).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                }.studioPicker().labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
                 if options.isEmpty { Text("Nenhuma opção disponível. Atualize a lista ou verifique a permissão e o dispositivo.").font(.caption).foregroundStyle(.secondary) }
             }
         case 7, 13:
@@ -123,7 +129,20 @@ struct InspectorView: View {
     @StateObject private var edits = PropertyEditQueue()
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("Propriedades").font(.headline); Spacer(); if let onCollapse { Button(action: onCollapse) { Image(systemName: "sidebar.right") }.help("Recolher propriedades").accessibilityLabel("Recolher propriedades") }; Button { reload() } label: { Image(systemName: "arrow.clockwise") }.help("Atualizar propriedades") }.padding(12)
+            HStack {
+                Text("Propriedades").font(.headline)
+                Spacer()
+                StudioGlassGroup {
+                    HStack(spacing: 6) {
+                        if let onCollapse {
+                            Button(action: onCollapse) { Image(systemName: "sidebar.right") }
+                                .studioIconAction().help("Recolher propriedades").accessibilityLabel("Recolher propriedades")
+                        }
+                        Button { reload() } label: { Image(systemName: "arrow.clockwise") }
+                            .studioIconAction().help("Atualizar propriedades").accessibilityLabel("Atualizar propriedades")
+                    }
+                }
+            }.padding(12)
             Divider()
             if let item = model.selected {
                 ScrollView {
@@ -132,7 +151,7 @@ struct InspectorView: View {
                         if allowsSecondarySheets && isCameraSource(item.string("type")) {
                             Button("Escolher câmera e visualizar…") {
                                 model.cameraSourceName = model.selectedName; model.showingCamera = true
-                            }.buttonStyle(.borderedProminent)
+                            }.studioAction(prominent: true)
                         }
                         if isCameraSource(item.string("type")) || item.string("type")=="dante_guest_video" || !item.object("cameraMask").isEmpty {
                             CameraMaskView(model:model,item:item)
@@ -149,9 +168,9 @@ struct InspectorView: View {
                         HStack {
                             Button("Ajustar") { _ = model.command("item.fit", ["scene": model.sceneName, "id": item.sceneItemID]) }.help("Ajustar ao canvas mantendo a proporção")
                             Button("Centralizar") { _ = model.command("item.center", ["scene": model.sceneName, "id": item.sceneItemID]) }
-                        }.disabled(item.flag("locked") || item.number("width") <= 0 || item.number("height") <= 0)
+                        }.studioAction().disabled(item.flag("locked") || item.number("width") <= 0 || item.number("height") <= 0)
                         Button("Tamanho original (100%)") { _ = model.command("item.native", ["scene": model.sceneName, "id": item.sceneItemID]) }
-                            .disabled(item.flag("locked") || item.number("width") <= 0 || item.number("height") <= 0)
+                            .studioAction().disabled(item.flag("locked") || item.number("width") <= 0 || item.number("height") <= 0)
                         DisclosureGroup("Transformação") {
                             VStack(spacing: 8) {
                                 ForEach(["x", "y", "scaleX", "scaleY", "rotation", "cropLeft", "cropTop", "cropRight", "cropBottom"], id: \.self) { key in
@@ -168,7 +187,7 @@ struct InspectorView: View {
                         CanvasFramingControls(model:model,item:item)
                         Text("⌘F ajusta à cena. ⌥ deixa as alças laranja para recortar; por dentro, ajusta o enquadramento.").font(.caption2).foregroundStyle(.secondary)
                         }
-                        if allowsSecondarySheets { Button("Filtros (\(item.array("filters").count))") { model.showingFilters = true } }
+                        if allowsSecondarySheets { Button("Filtros (\(item.array("filters").count))") { model.showingFilters = true }.studioAction() }
                         if item.flag("audio") { AudioAdvancedView(model: model, item: item) }
                         if item.number("mediaDuration") > 0 || item.string("type").contains("ffmpeg") {
                             HStack { Button("Reproduzir") { _ = model.command("media.play", ["name": model.selectedName], undo: false) }; Button("Pausar") { _ = model.command("media.pause", ["name": model.selectedName], undo: false) }; Button { _ = model.command("media.restart", ["name": model.selectedName], undo: false) } label: { Image(systemName: "backward.end") } }.controlSize(.small)
@@ -185,13 +204,13 @@ struct InspectorView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                                 Button("Escolher ou trocar aba…") {
                                     Task { @MainActor in await model.browserTabAudio.select(item.string("name")) }
-                                }.buttonStyle(.borderedProminent)
+                                }.studioAction(prominent: true)
                                 Text("No Chrome, selecione Aba do Chrome e ative Compartilhar áudio. A página de captura precisa ficar aberta; escolha novamente após reiniciar o Dante.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         } else if ["dante_youtube_chat", "dante_superchat"].contains(item.string("type")) {
                             ChatStylePicker(settings: $settings, lower: item.string("type") == "dante_superchat") { applyChange(immediate: true) }
-                            Button("Abrir chat e fila de Super Chats") { model.showingChat = true }
+                            Button("Abrir chat e fila de Super Chats") { model.showingChat = true }.studioAction()
                         } else if item.string("type") == "dante_youtube_alert" {
                             YouTubeActivitySettings(settings:$settings,activity:model.youtube.activity) { applyChange(immediate:true) }
                         } else if item.string("type") == "dante_marquee" {
@@ -211,7 +230,7 @@ struct InspectorView: View {
                                     model.notice = "Fonte de aba criada. Desative Áudio do Mac se não quiser duplicar o som."
                                     Task { @MainActor in await model.browserTabAudio.select(name) }
                                 }
-                            }.buttonStyle(.borderedProminent)
+                            }.studioAction(prominent: true)
                         } else if item.string("type") == "screen_capture" {
                             Text("Para mostrar só uma janela do navegador, escolha o método Janela e selecione o título desejado. Isso isola a imagem da janela, mas não separa o áudio das abas; adicione áudio somente quando necessário.")
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -284,7 +303,7 @@ struct AudioAdvancedView: View {
                 TextField("Atraso (ms)", value: Binding<Double>(get: { item.number("syncMS") }, set: { _ = model.command("audio.set", ["name": item.string("name"), "syncMS": $0]) }), format: .number).textFieldStyle(.roundedBorder)
                 Picker("Monitoramento", selection: Binding(get: { Int(item.number("monitoring")) }, set: { _ = model.command("audio.set", ["name": item.string("name"), "monitoring": $0]) })) {
                     Text("Desligado").tag(0); Text("Somente monitor").tag(1); Text("Monitor e saída").tag(2)
-                }
+                }.studioPicker()
                 Text("Trilhas enviadas pela fonte").font(.caption)
                 HStack {
                     ForEach(0..<6) { index in

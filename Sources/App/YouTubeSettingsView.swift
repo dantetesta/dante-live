@@ -39,7 +39,7 @@ struct YouTubeSettingsView: View {
                 if !youtube.preferences.accounts.isEmpty {
                     Picker("Canal", selection: Binding(get: { youtube.preferences.selectedAccount ?? "" }, set: { youtube.selectAccount($0) })) {
                         ForEach(youtube.preferences.accounts) { Text($0.name).tag($0.id) }
-                    }.disabled(youtube.busy || model.active)
+                    }.studioPicker().disabled(youtube.busy || model.active)
                     Button("Desconectar deste Mac…") { model.confirm("Remover esta conta do Dante? As lives no YouTube serão preservadas.") { youtube.disconnect() } }.disabled(youtube.busy || model.active)
                 }
                 if youtube.busy { HStack { ProgressView().controlSize(.small); Text("Consultando o YouTube…"); if youtube.canCancel { Button("Cancelar") { youtube.cancel() } } } }
@@ -47,7 +47,7 @@ struct YouTubeSettingsView: View {
             }
             Section("Preparar sua transmissão") {
                 Label("Título, descrição, capa e agendamento têm uma guia própria.", systemImage: "rectangle.and.pencil.and.ellipsis")
-                Button("Ir para Preparar live") { model.outputTab = "broadcast" }.buttonStyle(.borderedProminent)
+                Button("Ir para Preparar live") { model.outputTab = "broadcast" }.studioAction(prominent: true)
                 Text("Conecte seu canal aqui. Depois, prepare quantas lives quiser e escolha uma delas ao clicar em Transmitir.").font(.callout).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped).onAppear { youtube.loadClient() }.onDisappear { youtube.flush() }
@@ -92,7 +92,7 @@ struct LiveConfirmationView: View {
             } else if let id = launch.broadcastID, let url = URL(string: "https://www.youtube.com/watch?v=\(id)") { Link("Esta transmissão usará o vídeo já criado", destination: url) }
             else { Text("A confirmação cria a live no YouTube com estes dados. Depois da preparação, o vídeo começa após a contagem de 3 segundos.").font(.callout).foregroundStyle(.secondary) }
             Label("Após a preparação, você verá a contagem 3, 2, 1 antes de o envio começar.", systemImage: "timer").font(.callout).foregroundStyle(.secondary)
-            HStack { Button("Cancelar") { model.pendingLive = nil }.keyboardShortcut(.cancelAction); Spacer(); Button("Confirmar e transmitir") { model.confirmLive(launch) }.buttonStyle(.borderedProminent) }
+            HStack { Button("Cancelar") { model.pendingLive = nil }.keyboardShortcut(.cancelAction); Spacer(); Button("Confirmar e transmitir") { model.confirmLive(launch) }.studioAction(prominent: true) }
         }.padding(24).frame(width: 560)
     }
 }

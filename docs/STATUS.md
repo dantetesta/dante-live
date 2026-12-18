@@ -1,3 +1,17 @@
+## 0.1.40 — controles do estúdio
+
+No macOS 26 ou posterior, comandos secundários usam o estilo de vidro neutro do SwiftUI. A ação principal mantém a cor de destaque. O seletor de perfis, os menus de participantes e da biblioteca, os seletores de opções e os comandos do inspetor usam estilos compartilhados. Na tabela de fontes, os botões de visibilidade e bloqueio usam a moldura de vidro do AppKit. A seleção de cenas e de seções usa vidro interativo. Os painéis dão contraste aos controles sem empilhar superfícies de vidro sobre o vídeo.
+
+Os controles deslizantes preservam o rastreamento e o puxador nativos. O volume usa `NSSlider` vertical com resposta contínua e o mesmo intervalo de ganho. Apenas os medidores observam as leituras de áudio a 30 Hz. Os estilos de controle têm alternativas para macOS 14 e 15, transparência reduzida e contraste aumentado. O ajuste de movimento reduzido desliga a animação personalizada de seleção. O vídeo, o áudio e o contrato do MCP permanecem inalterados por esta revisão visual.
+
+Validação local em macOS 27.0.1 com SDK 27.2 e projeto isolado. As 30 verificações do editor passaram, incluindo o ganho e os dois estilos dos botões da tabela de fontes. Foram inspecionadas seis prévias com dados de demonstração, incluindo a janela de 720 × 480 e o painel de 680 × 490 pontos. Executável de teste compilado para arm64 e x86_64 com alvo mínimo 14.0. A compilação não confirma a aparência no macOS 14 ou 15, nem a execução em um Mac Intel. Não houve distribuição nesta etapa.
+
+## 0.1.40 — edição local por MCP
+
+O aplicativo e o auxiliar stdio compartilham o contrato de 38 ferramentas. O MCP permite criar, copiar, selecionar e renomear perfis, configurar monitores autorizados, posicionar imagens, gerar QR de link ou texto, ajustar máscaras, mixer e filtros e operar prévia e programa local. O gestor nativo confirma a remoção de perfis adicionais inativos. A confirmação de live e a contagem regressiva passam a bloquear edições. Respostas grandes são pagináveis em `scene_items` e o auxiliar preserva a resposta estruturada completa.
+
+A suíte de integração em projeto descartável exercitou perfis, transições locais, geração e edição de QR, filtros, mixer e recusas de edição. O teste stdio usou um socket temporário para reproduzir uma resposta local de 36 mil caracteres que, duplicada em JSON-RPC, excede 64 KiB. O teste de monitor usou uma tela simulada e verificou a recusa de alvos inválidos e ausência de autorização. A captura real por meio das novas ferramentas, a confirmação visual de remoção, o macOS 14 e o Intel físico continuam sem validação nesta etapa. Veja [o contrato MCP](AGENT-MCP.md).
+
 ## 0.1.39 — estúdio e preparação da live
 
 Publicada em 17/12/2026 como [pré-release experimental 0.1.39, build 40](https://github.com/dantetesta/dante-live/releases/tag/v0.1.39). O app Universal 2 e o DMG foram assinados com Developer ID, aprovados pela Apple e validados com os tickets anexados e o Gatekeeper. A imagem montada em modo somente leitura corresponde ao app assinado. Os três downloads públicos têm os mesmos SHA-256 dos arquivos locais. O catálogo assinado do Sparkle, as notas, o registro da versão e o link no README foram verificados no GitHub.

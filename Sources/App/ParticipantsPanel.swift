@@ -44,7 +44,7 @@ private struct ParticipantCard: View {
             Text(guest.status).font(.caption2).foregroundStyle(guest.status == "Conectado" ? Color.green : .secondary)
             Picker("Cena", selection: Binding(get: { target }, set: { destination = $0 })) {
                 ForEach(studio.scenes, id: \.entryName) { Text($0.string("name")).tag($0.string("name")) }
-            }.controlSize(.small)
+            }.studioPicker().controlSize(.small)
             if scene != target || scene == nil {
                 Button(scene == nil ? "Adicionar à cena" : "Mover para esta cena") {
                     let selectedTarget = target
@@ -79,7 +79,7 @@ private struct ParticipantCard: View {
                     }.font(.caption)
                     HStack(spacing: 6) {
                         Image(systemName:"speaker.wave.1").font(.caption2).foregroundStyle(.secondary)
-                        Slider(value:Binding(get:{AudioBoostScale.position(for:mic.number("volume",1))},set:{_ = studio.command("audio.set",["name":guest.microphone,"volume":AudioBoostScale.volume(for:$0)],undo:false)}),in:0...1)
+                        Slider(value:Binding(get:{AudioBoostScale.position(for:mic.number("volume",1))},set:{_ = studio.command("audio.set",["name":guest.microphone,"volume":AudioBoostScale.volume(for:$0)],undo:false)}),in:0...1).studioSlider(compact: true)
                             .tint(mic.number("volume",1)>1.01 ? .orange : .teal)
                             .accessibilityLabel("Volume de \(guest.name)")
                             .accessibilityValue("\(Int((mic.number("volume",1)*100).rounded())) por cento\(mic.number("volume",1)>1.01 ? ", reforço ativo" : "")")
@@ -98,7 +98,7 @@ private struct ParticipantCard: View {
                 Menu {
                     Button("Retirar desta cena") { studio.confirm("Retirar \(guest.name) da cena, mantendo a conexão?") { guests.removeFromScene(guest.id) } }
                     Button("Desconectar",role:.destructive) { studio.confirm("Desconectar \(guest.name)?") { guests.revoke(guest.id) } }
-                } label: { Text("Mais opções").font(.caption2) }.menuStyle(.borderlessButton)
+                } label: { Text("Mais opções").font(.caption2) }.studioMenu().controlSize(.small)
             }
         }.padding(10).background(participantColor(guest.slot).opacity(0.10),in:RoundedRectangle(cornerRadius:10)).overlay(alignment:.leading){RoundedRectangle(cornerRadius:2).fill(participantColor(guest.slot)).frame(width:3).padding(.vertical,10)}
     }
@@ -140,11 +140,11 @@ private struct GuestVoiceControls: View {
                 if availableMethods.count > 1 {
                     Picker("Tratamento", selection: Binding(get: { method }, set: { method = $0; apply() })) {
                         ForEach(availableMethods, id: \.self) { value in Text(value == "rnnoise" ? "Automático • voz" : "Manual • intensidade").tag(value) }
-                    }.disabled(!isEnabled)
+                    }.studioPicker().disabled(!isEnabled)
                 }
                 if method == "speex" {
                     HStack { Text("Redução"); Spacer(); Text("\(Int(strength)) dB").monospacedDigit() }
-                    Slider(value: $strength, in: 0...60, step: 1, onEditingChanged: { editing in if !editing { apply() } })
+                    Slider(value: $strength, in: 0...60, step: 1, onEditingChanged: { editing in if !editing { apply() } }).studioSlider(compact: true)
                         .disabled(!isEnabled).accessibilityLabel("Intensidade da redução de ruído")
                 }
                 Text(method == "rnnoise" ? "Diminui ruídos contínuos, como ventilador. O modo automático não tem ajuste de intensidade." : "Aumente aos poucos. Uma redução muito forte pode cortar partes da voz.").font(.caption).foregroundStyle(.secondary)

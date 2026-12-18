@@ -21,6 +21,12 @@ Versão experimental **0.1.39**. Assinado com Developer ID e notarizado pela App
 
 ---
 
+## Novidades da 0.1.40
+
+No macOS 26 ou posterior, o Liquid Glass chega aos botões, menus, seletores e comandos de visibilidade e bloqueio das fontes. O mixer usa controles nativos de volume e mantém a escala de ganho. As opções de acessibilidade do Mac continuam disponíveis.
+
+O [MCP local](docs/AGENT-MCP.md) passou de 14 para **38 ferramentas**. Com um cliente de IA autorizado, você pode montar um perfil, adicionar a captura de um monitor, gerar um QR Code, ajustar o áudio e organizar cenas. Depois de atualizar o aplicativo, reinicie o cliente MCP para carregar as ferramentas. A transmissão continua sob seu controle.
+
 ## Novidades da 0.1.39
 
 O estúdio agora cabe em uma janela de **720 × 480 pontos**. Em janelas estreitas, abra **Cenas** ou **Propriedades** pelos botões laterais. Ao ampliar a janela, o estúdio recupera os painéis que você usava. O mixer também se adapta à largura disponível.

@@ -5,6 +5,12 @@ import SwiftUI
 /// must not reload the table or interrupt an in-flight native drag.
 struct SourceListView: NSViewRepresentable {
     @ObservedObject var model: StudioModel
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var useGlass: Bool {
+        if #available(macOS 26, *) { return !opaque && contrast != .increased }
+        return false
+    }
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
     func makeNSView(context: Context) -> NSScrollView {
         let table = SourceTable()
@@ -21,10 +27,10 @@ struct SourceListView: NSViewRepresentable {
         context.coordinator.table = table
         let scroll = NSScrollView(); scroll.documentView = table
         scroll.hasVerticalScroller = true; scroll.drawsBackground = false
-        context.coordinator.update(model)
+        context.coordinator.update(model, glass: useGlass)
         return scroll
     }
-    func updateNSView(_ view: NSScrollView, context: Context) { context.coordinator.update(model) }
+    func updateNSView(_ view: NSScrollView, context: Context) { context.coordinator.update(model, glass: useGlass) }
 
     @MainActor final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         static let dragType = NSPasteboard.PasteboardType("com.dantetesta.DanteLive.scene-item")
@@ -36,13 +42,15 @@ struct SourceListView: NSViewRepresentable {
         private var synchronizing = false
         private var drag: (token: String, scene: String, ids: [Int64], row: Int)?
         init(model: StudioModel) { self.model = model }
-        func update(_ model: StudioModel) {
+        private var glassButtons = false
+        func update(_ model: StudioModel, glass: Bool = false) {
             self.model = model
             let next = Array(model.listedSources.reversed())
             let nextSignature = jsonString(next.map { ["id":$0.sceneItemID,"name":$0.string("name"),"type":$0.string("type"),"visible":$0.flag("visible",true),"locked":$0.flag("locked")] as [String:Any] })
             synchronizing = true
             defer { synchronizing = false }
-            if scene != model.sceneName || signature != nextSignature {
+            if scene != model.sceneName || signature != nextSignature || glassButtons != glass {
+                glassButtons = glass
                 scene = model.sceneName; signature = nextSignature; rows = next
                 table?.reloadData()
             } else { rows = next }
@@ -60,7 +68,7 @@ struct SourceListView: NSViewRepresentable {
             guard rows.indices.contains(row) else { return nil }
             let item = rows[row], id = item.sceneItemID, scene = self.scene
             let cell = (tableView.makeView(withIdentifier: NSUserInterfaceItemIdentifier("source-cell"), owner:nil) as? SourceCell) ?? SourceCell()
-            cell.configure(item)
+            cell.configure(item, glass: glassButtons)
             cell.visibility.actionBody = { [weak model] in
                 _ = model?.command("item.visible", ["scene":scene,"id":id,"value":!item.flag("visible",true)])
             }
@@ -152,7 +160,23 @@ struct SourceListView: NSViewRepresentable {
 }
 @MainActor private final class SourceButton: NSButton {
     var actionBody: (() -> Void)?
-    init() { super.init(frame:.zero); isBordered = false; target = self; action = #selector(invoke) }
+    init() {
+        super.init(frame: .zero)
+        controlSize = .small
+        imagePosition = .imageOnly
+        imageScaling = .scaleProportionallyDown
+        target = self
+        action = #selector(invoke)
+    }
+    func setGlass(_ glass: Bool) {
+        if #available(macOS 26, *) {
+            bezelStyle = glass ? .glass : .rounded
+            borderShape = .circle
+        } else {
+            bezelStyle = .rounded
+        }
+        isBordered = true
+    }
     required init?(coder: NSCoder) { fatalError("Not used") }
     @objc private func invoke() { actionBody?() }
 }
@@ -173,7 +197,9 @@ struct SourceListView: NSViewRepresentable {
         textField = label; imageView = icon
     }
     required init?(coder: NSCoder) { fatalError("Not used") }
-    func configure(_ item: [String:Any]) {
+    func configure(_ item: [String:Any], glass: Bool) {
+        visibility.setGlass(glass)
+        lock.setGlass(glass)
         let name = item.string("name"); label.stringValue = name
         icon.image = NSImage(systemSymbolName:iconForSource(item.string("type")),accessibilityDescription:nil)
         visibility.image = NSImage(systemSymbolName:item.flag("visible",true) ? "eye" : "eye.slash",accessibilityDescription:nil)

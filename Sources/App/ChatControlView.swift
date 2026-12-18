@@ -37,7 +37,7 @@ struct ChatStylePicker: View {
     private func slider(_ title:String,key:String,fallback:Double,range:ClosedRange<Double>,unit:String="px") -> some View {
         VStack(alignment:.leading,spacing:5) {
             HStack { Text(title);Spacer();Text("\(Int(settings.number(key,fallback))) \(unit)").monospacedDigit().foregroundStyle(.secondary) }
-            Slider(value:number(key,fallback),in:range).accessibilityLabel(title)
+            Slider(value:number(key,fallback),in:range).studioSlider().accessibilityLabel(title)
         }
     }
     private var componentScale: Binding<Double> {
@@ -94,11 +94,11 @@ struct ChatStylePicker: View {
             ColorPicker("Texto",selection:color("ink",fallback:selected.ink),supportsOpacity:false)
             VStack(alignment:.leading,spacing:5) {
                 Text("Opacidade do cartão")
-                Slider(value:Binding(get:{settings.number("cardOpacity",selected.layout == 1 ? 0.65 : 0.96)},set:{settings["cardOpacity"]=$0;changed()}),in:0.15...1).accessibilityLabel("Opacidade do cartão")
+                Slider(value:Binding(get:{settings.number("cardOpacity",selected.layout == 1 ? 0.65 : 0.96)},set:{settings["cardOpacity"]=$0;changed()}),in:0.15...1).studioSlider().accessibilityLabel("Opacidade do cartão")
             }
             Divider()
             HStack { Text("Escala geral").font(.subheadline.bold()); Spacer(); Text("\(Int(componentScale.wrappedValue * 100))%").monospacedDigit().foregroundStyle(.secondary) }
-            Slider(value:componentScale,in:0.5...2,step:0.05).accessibilityLabel("Escala geral do componente")
+            Slider(value:componentScale,in:0.5...2,step:0.05).studioSlider().accessibilityLabel("Escala geral do componente")
             HStack {
                 Text("Aumenta cartão, nome e texto juntos, redesenhados na nova resolução.").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength:8)
@@ -170,14 +170,14 @@ struct ChatControlView: View {
                             )) {
                                 Text("30 segundos").tag(30)
                                 Text("60 segundos").tag(60)
-                            }.disabled(!chat.panelAutomatic)
+                            }.studioPicker().disabled(!chat.panelAutomatic)
                             Picker("Chat visível no Programa", selection: Binding(
                                 get: { chat.onAirIntervalSeconds }, set: { chat.setOnAirInterval($0) }
                             )) {
                                 Text("10 segundos").tag(10)
                                 Text("15 segundos").tag(15)
                                 Text("30 segundos").tag(30)
-                            }
+                            }.studioPicker()
                         }
                         Text("A consulta rápida só ocorre durante a transmissão, com a fonte Chat do YouTube visível na cena em Programa. O intervalo mínimo informado pelo YouTube sempre prevalece.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -197,7 +197,7 @@ struct ChatControlView: View {
                         Picker("Ordem", selection: $newestFirst) {
                             Text("Mais recentes").tag(true)
                             Text("Mais antigos").tag(false)
-                        }.labelsHidden().frame(width: 145)
+                        }.studioPicker().labelsHidden().frame(width: 145)
                     }
                     Text("Ocultar tira a mensagem da fila imediatamente. Se ela não foi ao ar, o histórico indica isso. Destaques retirados pelo olho da fonte entram no histórico após 30 segundos.").font(.caption).foregroundStyle(.secondary)
                     if chat.overflow > 0 {
@@ -270,7 +270,7 @@ struct ChatControlView: View {
                 Button(chat.featured?.id == message.id ? "Selecionado" : "Mostrar", systemImage: "eye") {
                     if !studio.items.contains(where: { $0.string("type") == "dante_superchat" }) { add("dante_superchat", base: "Destaque do YouTube") }
                     chat.show(message); studio.refresh()
-                }.buttonStyle(.borderedProminent).disabled(chat.featured?.id == message.id)
+                }.studioAction(prominent: true).disabled(chat.featured?.id == message.id)
                 if section != "displayed" {
                     Button("Ocultar", systemImage: "eye.slash") { chat.hide(message); studio.refresh() }
                         .help("Sai da fila e vai para Já exibidos. O histórico informa se não foi ao ar.")

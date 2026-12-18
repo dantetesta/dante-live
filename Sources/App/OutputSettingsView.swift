@@ -33,7 +33,7 @@ struct OutputSettingsView: View {
                         if compact {
                             Picker("Seção", selection: $model.outputTab) {
                                 ForEach(Self.pages) { page in Label(page.title, systemImage: page.symbol).tag(page.id) }
-                            }.labelsHidden().controlSize(.large).fixedSize()
+                            }.studioPicker().labelsHidden().controlSize(.large).fixedSize()
                         } else {
                             Text(Self.pages.first { $0.id == model.outputTab }?.title ?? "Configurações")
                                 .font(.system(size: 23, weight: .bold)).accessibilityAddTraits(.isHeader)
@@ -69,9 +69,8 @@ struct OutputSettingsView: View {
                         Text(page.title).fontWeight(selected ? .semibold : .regular)
                     }
                     .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                    .background(selected ? Color.teal.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 11))
                     .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits(selected ? [.isSelected] : [])
+                }.buttonStyle(.plain).studioSelection(selected)
             }
             Spacer(minLength: 12)
             VStack(alignment: .leading, spacing: 6) {
@@ -79,7 +78,7 @@ struct OutputSettingsView: View {
                 Text("\(settings.video.width) × \(settings.video.height) · \(settings.video.fps) fps")
                 Text("\(settings.video.bitrate) kbps · H.264")
             }.font(.caption.monospacedDigit()).foregroundStyle(.secondary).padding(10)
-        }.padding(9).frame(width: 186).studioGlass(radius: 22)
+        }.padding(9).frame(width: 186).studioPanelSurface(radius: 22)
     }
 
     private var pageContent: some View {
@@ -113,7 +112,7 @@ struct OutputSettingsView: View {
                 }
                 Spacer()
                 Button("Criar preset") { _ = settings.savePreset(name: settings.suggestedPresetName) }
-                    .buttonStyle(.borderedProminent).help("Salvar como \(settings.suggestedPresetName)")
+                    .studioAction(prominent: true).help("Salvar como \(settings.suggestedPresetName)")
             }.padding(12).background(.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
         } else if let preset = settings.selectedPreset {
             HStack {
@@ -131,7 +130,7 @@ struct OutputSettingsView: View {
                 TextField("Altura", value: videoBinding(\.height), format: .number)
                 Picker("Quadros por segundo", selection: videoBinding(\.fps, immediate: true)) {
                     ForEach(Array(Set([24,30,60,settings.video.fps])).sorted(), id: \.self) { Text("\($0) FPS").tag($0) }
-                }
+                }.studioPicker()
                 Text("Alterar estes campos cria um ajuste personalizado. Use Criar preset para reutilizar esses ajustes.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Codificação H.264") {
@@ -142,11 +141,11 @@ struct OutputSettingsView: View {
                     ForEach(model.catalog.array("encoders").filter { $0.string("codec") == "h264" }, id: \.entryID) { entry in
                         Text(entry.string("name")).tag(entry.string("id"))
                     }
-                }
+                }.studioPicker()
                 TextField("Bitrate de vídeo (kbps)", value: videoBinding(\.bitrate), format: .number)
                 Picker("Áudio AAC", selection: videoBinding(\.audioBitrate, immediate: true)) {
                     ForEach([128,160,192,256,320], id: \.self) { Text("\($0) kbps").tag($0) }
-                }
+                }.studioPicker()
                 Text("SDR Rec.709 • áudio estéreo 48 kHz. O uso efetivo do encoder de hardware é confirmado após iniciar a transmissão.").font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
@@ -161,7 +160,7 @@ struct OutputSettingsView: View {
                 Picker("Canal", selection: Binding(get: { settings.document.selectedChannelID?.uuidString ?? "" }, set: { settings.selectChannel(UUID(uuidString: $0)) })) {
                     Text("Nova conexão / não nomeada").tag("")
                     ForEach(settings.channels) { Text($0.name).tag($0.id.uuidString) }
-                }
+                }.studioPicker()
                 if let channel = settings.selectedChannel {
                     HStack {
                         Label("Canal salvo", systemImage: "checkmark.circle").foregroundStyle(.teal)
@@ -233,7 +232,7 @@ struct FilterView: View {
                 Picker("Filtro", selection: $type) {
                     Text("Escolher…").tag("")
                     ForEach(model.catalog.array("filters"), id: \.entryID) { filter in Text(filter.string("name")).tag(filter.string("id")) }
-                }
+                }.studioPicker()
                 TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
                 Button("Adicionar") {
                     if model.command("filter.add", ["name": model.selectedName, "type": type, "filter": name]) { selected = name; reload() }
@@ -242,7 +241,7 @@ struct FilterView: View {
             HStack {
                 Button("Remover", role: .destructive) { model.confirm("Remover este filtro?") { if model.command("filter.remove", ["name": model.selectedName, "filter": selected]) { selected = ""; properties = [] } } }.disabled(selected.isEmpty)
                 Spacer(); Button("Fechar") { dismiss() }
-                Button("Aplicar") { if model.command("filter.update", ["name": model.selectedName, "filter": selected, "settings": settings]) { reload() } }.buttonStyle(.borderedProminent).disabled(selected.isEmpty)
+                Button("Aplicar") { if model.command("filter.update", ["name": model.selectedName, "filter": selected, "settings": settings]) { reload() } }.studioAction(prominent: true).disabled(selected.isEmpty)
             }
         }.padding(24).onChange(of: selected) { _, _ in reload() }.onChange(of: type) { _, new in name = model.catalog.array("filters").first { $0.string("id") == new }?.string("name") ?? "Filtro" }
     }

@@ -19,55 +19,59 @@ struct StudioLayout {
 
 struct StudioBackdrop: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         Color(nsColor: .windowBackgroundColor)
             .overlay {
-                if !opaque {
-                    LinearGradient(colors: [.teal.opacity(0.12), .clear, .indigo.opacity(0.07)],
+                if !opaque && contrast != .increased {
+                    LinearGradient(colors: [.teal.opacity(0.22), .clear, .indigo.opacity(0.16)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
+                    RadialGradient(colors: [.cyan.opacity(0.20), .clear], center: .bottom,
+                                   startRadius: 0, endRadius: 390)
+                    RadialGradient(colors: [.indigo.opacity(0.19), .clear], center: UnitPoint(x: 0.82, y: 0),
+                                   startRadius: 0, endRadius: 290)
                 }
             }
             .allowsHitTesting(false)
     }
 }
 
+// Keep the content plane separate from the glass controls above it.
+private struct StudioPanelSurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    let radius: CGFloat
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let solid = opaque || contrast == .increased
+        content.background(Color(nsColor: .controlBackgroundColor).opacity(solid ? 1 : 0.48), in: shape)
+            .overlay(shape.strokeBorder(.primary.opacity(solid ? 0.48 : 0.12)).allowsHitTesting(false))
+    }
+}
+
 struct StudioGlassGroup<Content: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
     @ViewBuilder var content: () -> Content
     var body: some View {
-        if #available(macOS 26, *), !opaque {
-            GlassEffectContainer(spacing: 6) { content() }
+        if #available(macOS 26, *), !opaque, contrast != .increased {
+            GlassEffectContainer(spacing: 4) { content() }
         } else {
             content()
         }
     }
 }
 
-private struct StudioGlass: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
-    let radius: CGFloat
-    @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if opaque || contrast == .increased {
-            content.background(Color(nsColor: .controlBackgroundColor), in: shape)
-                .overlay(shape.strokeBorder(.secondary.opacity(0.65)).allowsHitTesting(false))
-        } else if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            content.background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(0.12)).allowsHitTesting(false))
-        }
-    }
-}
-
 private struct StudioAction: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
     let prominent: Bool
     @ViewBuilder func body(content: Content) -> some View {
-        if #available(macOS 26, *), !opaque {
+        if #available(macOS 26, *), !opaque, contrast != .increased {
             if prominent { content.buttonStyle(.glassProminent) }
-            else { content.buttonStyle(.glass) }
+            // An inherited accent fills the whole AppKit bezel on macOS.
+            // Preserve the accent for the primary action and keep other glass neutral.
+            else { content.buttonStyle(.glass).tint(nil as Color?) }
         } else {
             if prominent { content.buttonStyle(.borderedProminent) }
             else { content.buttonStyle(.bordered) }
@@ -75,9 +79,65 @@ private struct StudioAction: ViewModifier {
     }
 }
 
+private struct StudioSelection: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
+    let selected: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        if #available(macOS 26, *), !opaque, contrast != .increased {
+            content.glassEffect(selected ? .regular.tint(.teal.opacity(0.32)).interactive(enabled && !reducedMotion) : .identity, in: shape)
+                .animation(reducedMotion ? nil : .smooth(duration: 0.20), value: selected)
+        } else {
+            content.background(selected ? Color(nsColor: .selectedContentBackgroundColor) : .clear, in: shape)
+                .foregroundStyle(selected ? Color(nsColor: .alternateSelectedControlTextColor) : .primary)
+        }
+    }
+}
+
+/// The system thumb keeps native tracking, keyboard increments and accessibility.
+/// Only the track surround is decorative. It never intercepts the gesture.
+private struct StudioSlider: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    let vertical: Bool
+    let compact: Bool
+    func body(content: Content) -> some View {
+        content
+            .controlSize(compact ? .regular : .large)
+            .padding(.horizontal, vertical ? 4 : 10)
+            .padding(.vertical, vertical ? (compact ? 4 : 8) : 4)
+            .background {
+                if #available(macOS 26, *), !opaque, contrast != .increased {
+                    Color.clear.glassEffect(.regular.tint(.teal.opacity(0.09)), in: Capsule())
+                        .allowsHitTesting(false)
+                } else {
+                    Capsule().fill(Color(nsColor: .controlBackgroundColor))
+                        .overlay(Capsule().strokeBorder(.secondary.opacity(contrast == .increased ? 0.8 : 0.24)))
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
 extension View {
-    func studioGlass(radius: CGFloat = 18) -> some View { modifier(StudioGlass(radius: radius)) }
-    func studioAction(prominent: Bool = false) -> some View { modifier(StudioAction(prominent: prominent)) }
+    func studioPanelSurface(radius: CGFloat = 18) -> some View { modifier(StudioPanelSurface(radius: radius)) }
+    func studioAction(prominent: Bool = false) -> some View {
+        buttonBorderShape(.capsule).modifier(StudioAction(prominent: prominent))
+    }
+    func studioIconAction(prominent: Bool = false) -> some View {
+        buttonBorderShape(.circle).modifier(StudioAction(prominent: prominent))
+    }
+    func studioMenu() -> some View { menuStyle(.button).studioAction() }
+    func studioPicker() -> some View { pickerStyle(.menu).studioAction() }
+    func studioSelection(_ selected: Bool) -> some View {
+        modifier(StudioSelection(selected: selected)).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    func studioSlider(vertical: Bool = false, compact: Bool = false) -> some View {
+        modifier(StudioSlider(vertical: vertical, compact: compact))
+    }
 }
 
 /// Resolve both rails in the same layout pass as the preview. An NSSplitView can

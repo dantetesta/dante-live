@@ -49,7 +49,7 @@ struct AudioVisualizerSettingsView: View {
                 })) {
                     Text("Escolha uma fonte…").tag("")
                     ForEach(audioSources) { item in Text(item.name).tag(item.id) }
-                }.labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                }.studioPicker().labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
                 if audioSources.isEmpty {
                     Text("Adicione um microfone, Áudio do Mac ou arquivo de mídia à cena para escolher aqui.")
                         .font(.caption).foregroundStyle(.orange)
@@ -92,7 +92,7 @@ struct AudioVisualizerSettingsView: View {
                 }
                 Slider(value: Binding(get: { min(4, max(0.25, settings.number("sensitivity", 1))) }, set: {
                     settings["sensitivity"] = $0; onEdit(false)
-                }), in: 0.25...4).accessibilityLabel("Sensibilidade")
+                }), in: 0.25...4).studioSlider().accessibilityLabel("Sensibilidade")
             }
             Text("Arraste as alças no canvas para mudar largura e altura. O visualizador redesenha no tamanho escolhido, com fundo transparente. Uma fonte silenciosa mostra apenas a linha ou marcas de repouso.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

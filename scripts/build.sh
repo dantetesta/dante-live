@@ -64,7 +64,7 @@ for ARCH in $ARCHS; do
     -framework ScreenCaptureKit -framework Security -framework CoreAudio -framework VideoToolbox -lc++ \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$BUILD/objects/DanteLive-$ARCH"
-  xcrun swiftc Sources/App/AgentWire.swift Sources/MCP/main.swift \
+  xcrun swiftc Sources/App/AgentWire.swift Sources/App/AgentCatalog.swift Sources/MCP/main.swift \
     -O -target "$ARCH-apple-macos14.0" -sdk "$SDK" \
     -o "$BUILD/objects/DanteLiveMCP-$ARCH"
 done

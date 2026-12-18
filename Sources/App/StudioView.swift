@@ -71,7 +71,7 @@ struct StudioView: View {
                 if left {
                     sceneSidebar {
                         if layout.compact { compactSidebar = nil } else { showScenes = false }
-                    }.studioGlass(radius: 18).padding(6)
+                    }.studioPanelSurface().padding(6)
                         .frame(width: rails.scenes)
                 }
                 else { collapsedSidebar(title: "Mostrar cenas", icon: "sidebar.left") {
@@ -94,8 +94,8 @@ struct StudioView: View {
                             Text(model.selectedName.isEmpty ? "Selecione uma fonte para editar" : model.guests.displayName(for:model.selectedName)).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             if model.studioMode {
-                                Button("Corte") { _ = model.command("scene.take", ["scene": model.sceneName, "transition": "cut"], undo: false) }
-                                Button("Transição") { model.take() }.keyboardShortcut(.space, modifiers: []).buttonStyle(.borderedProminent)
+                                Button("Corte") { _ = model.command("scene.take", ["scene": model.sceneName, "transition": "cut"], undo: false) }.studioAction()
+                                Button("Transição") { model.take() }.keyboardShortcut(.space, modifiers: []).studioAction(prominent: true)
                             }
                         }.padding(.horizontal, 10).padding(.vertical, layout.short ? 4 : 8)
                     }.frame(minWidth: 412, maxHeight: .infinity)
@@ -109,7 +109,7 @@ struct StudioView: View {
                 if right {
                     InspectorView(model: model, onCollapse: {
                         if layout.compact { compactSidebar = nil } else { showProperties = false }
-                    }).studioGlass(radius: 18).padding(6)
+                    }).studioPanelSurface().padding(6)
                         .frame(width: rails.properties)
                 }
                 else { collapsedSidebar(title: "Mostrar propriedades", icon: "sidebar.right") {
@@ -165,9 +165,8 @@ struct StudioView: View {
                     .lineLimit(1)
                     .frame(maxWidth: layout.compact ? 128 : 174)
             }
-            .menuStyle(.borderlessButton)
-            .padding(.horizontal, 12).frame(height: 34).frame(maxWidth: layout.compact ? 158 : 202)
-            .studioGlass()
+            .studioMenu().controlSize(layout.compact ? .regular : .large)
+            .frame(maxWidth: layout.compact ? 158 : 202)
             .disabled(!model.canSwitchProfile)
             .help("Trocar o conjunto de cenas. O último perfil usado abre automaticamente.")
         }
@@ -178,19 +177,19 @@ struct StudioView: View {
                 Button { model.setStudio(!model.studioMode) } label: {
                     Label("Modo estúdio", systemImage: model.studioMode ? "rectangle.split.2x1.fill" : "rectangle.split.2x1")
                         .labelStyle(.iconOnly)
-                }.studioAction(prominent: model.studioMode).help("Modo estúdio")
+                }.studioIconAction(prominent: model.studioMode).help("Modo estúdio")
                     .accessibilityValue(model.studioMode ? "Ativado" : "Desativado")
             } else {
                 Toggle("Modo estúdio", isOn: Binding(get: { model.studioMode }, set: { model.setStudio($0) }))
-                    .toggleStyle(.switch).controlSize(.small).fixedSize()
+                    .toggleStyle(.switch).controlSize(.regular).fixedSize()
             }
-            HStack(spacing: 2) {
+            HStack(spacing: 6) {
                 tool("Desfazer", "arrow.uturn.backward") { model.undo() }
                     .disabled(model.undoCount == 0 || model.active || model.guests.inUse)
                 tool("Refazer", "arrow.uturn.forward") { model.redo() }
                     .disabled(model.redoCount == 0 || model.active || model.guests.inUse)
-            }.padding(.horizontal, 4).studioGlass()
-            HStack(spacing: 2) {
+            }
+            HStack(spacing: 6) {
                 tool("Chat e Super Chats do YouTube", "bubble.left.and.bubble.right") { model.showingChat = true }
                 tool("Convidar participantes", "person.badge.plus") { model.showingGuests = true }
                 Button { model.guests.chatOpen.toggle() } label: {
@@ -202,12 +201,12 @@ struct StudioView: View {
                                 .font(.caption.bold()).monospacedDigit().padding(.horizontal, 5)
                                 .background(.teal.opacity(0.24), in: Capsule())
                         }
-                    }.padding(.horizontal, 8).frame(minWidth: 34, minHeight: 34).contentShape(Capsule())
-                }.buttonStyle(.borderless).help("Conversa privada dos participantes")
+                    }.lineLimit(1)
+                }.studioAction(prominent: model.guests.chatOpen).help("Conversa privada dos participantes")
                     .accessibilityLabel("Conversa dos participantes")
                     .accessibilityValue("\(model.guests.unreadChatCount) não lidas")
-            }.padding(.horizontal, 4).studioGlass()
-            tool("Configurações da live", "slider.horizontal.3") { model.showingOutput = true }.studioGlass()
+            }
+            tool("Configurações da live", "slider.horizontal.3") { model.showingOutput = true }
             Button {
                 if model.streaming { model.confirmEndLive() } else { model.beginLive() }
             } label: {
@@ -216,17 +215,17 @@ struct StudioView: View {
                     .fontWeight(.semibold)
             }.controlSize(.large).studioAction(prominent: true).tint(model.streaming ? .red : .teal)
                 .disabled(model.preparingLive || model.updateInstalling)
-        }
+        }.controlSize(compact ? .regular : .large)
     }
     private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).frame(width: 34, height: 34).contentShape(Circle())
-        }.buttonStyle(.borderless).help(title).accessibilityLabel(title)
+            Image(systemName: symbol).frame(minWidth: 15, minHeight: 15)
+        }.studioIconAction().help(title).accessibilityLabel(title)
     }
     private func collapsedSidebar(title: String, icon: String, action: @escaping () -> Void) -> some View {
         VStack {
-            Button(action: action) { Image(systemName: icon).frame(width: 28, height: 32).contentShape(Rectangle()) }
-                .buttonStyle(.borderless).studioGlass(radius: 12)
+            Button(action: action) { Image(systemName: icon) }
+                .studioIconAction()
                 .help(title).accessibilityLabel(title).padding(.top, 6)
             Spacer()
         }
@@ -234,7 +233,18 @@ struct StudioView: View {
     }
     private func sceneSidebar(collapse: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("Cenas").font(.headline); Spacer(); Button(action: collapse) { Image(systemName: "sidebar.left") }.help("Recolher cenas").accessibilityLabel("Recolher cenas"); Button { model.askName(title: "Nova cena") { _ = model.command("scene.create", ["name": $0]) } } label: { Image(systemName: "plus") }.help("Criar cena") }.padding(12)
+            HStack {
+                Text("Cenas").font(.headline)
+                Spacer()
+                StudioGlassGroup {
+                    HStack(spacing: 6) {
+                        tool("Recolher cenas", "sidebar.left", action: collapse)
+                        tool("Criar cena", "plus") {
+                            model.askName(title: "Nova cena") { _ = model.command("scene.create", ["name": $0]) }
+                        }
+                    }
+                }
+            }.padding(12)
             SceneParticipantSplit(guests: model.guests, studio: model) {
             List {
                 ForEach(Array(model.scenes.enumerated()), id: \.offset) { index, scene in
@@ -246,9 +256,8 @@ struct StudioView: View {
                             if scene.string("name") == model.state.string("programScene") { Circle().fill(.red).frame(width: 6, height: 6) }
                         }.padding(.vertical, 7).padding(.horizontal, 4).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                        .listRowBackground(RoundedRectangle(cornerRadius: 9)
-                            .fill(scene.string("name") == model.sceneName ? Color.teal.opacity(0.2) : Color.clear))
-                        .accessibilityAddTraits(scene.string("name") == model.sceneName ? [.isSelected] : [])
+                        .studioSelection(scene.string("name") == model.sceneName)
+                        .listRowBackground(Color.clear)
                         .contextMenu {
                             Button("Renomear") { model.askName(title: "Renomear cena", initial: scene.string("name")) { _ = model.command("scene.rename", ["scene": scene.string("name"), "name": $0]) } }
                             Button("Duplicar") { model.askName(title: "Duplicar cena", initial: scene.string("name") + " cópia") { _ = model.command("scene.duplicate", ["scene": scene.string("name"), "name": $0]) } }
@@ -263,7 +272,12 @@ struct StudioView: View {
             Divider()
             VStack(alignment: .leading, spacing: 10) {
                 Label("Coleção de cenas", systemImage: "square.stack.3d.up").font(.caption.weight(.semibold))
-                HStack { Button("Abrir…") { model.importProject() }; Button("Exportar…") { model.exportProject() } }.controlSize(.small)
+                StudioGlassGroup {
+                    HStack(spacing: 6) {
+                        Button("Abrir…") { model.importProject() }
+                        Button("Exportar…") { model.exportProject() }
+                    }.controlSize(.small).studioAction()
+                }
                 Text(model.preserveFailedProject ? "Salvamento pausado: exporte sua recuperação" : "Salvamento automático local").font(.caption2).foregroundStyle(model.preserveFailedProject ? .orange : .secondary)
             }.padding(12)
         }
@@ -272,8 +286,12 @@ struct StudioView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Fontes").font(.headline); Spacer()
-                Button { model.showingAdd = true } label: { Image(systemName: "plus") }.help("Adicionar fonte")
-                Button { model.removeSelected() } label: { Image(systemName: "minus") }.disabled(model.selected == nil).help("Remover fonte")
+                StudioGlassGroup {
+                    HStack(spacing: 6) {
+                        tool("Adicionar fonte", "plus") { model.showingAdd = true }
+                        tool("Remover fonte", "minus") { model.removeSelected() }.disabled(model.selected == nil)
+                    }
+                }
             }.padding(12)
             if model.listedSources.isEmpty { ContentUnavailableView("Sua cena começa aqui", systemImage: "rectangle.stack.badge.plus", description: Text(model.items.isEmpty ? "Adicione uma imagem, câmera, tela ou outra fonte." : "Os convidados estão no painel Participantes, abaixo das cenas.")) }
             else { SourceListView(model: model) }

@@ -29,11 +29,8 @@ struct InstalledFontPicker: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(.primary)
-                    .padding(.horizontal, 10).padding(.vertical, 7)
                 }
-                .buttonStyle(.plain)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.secondary.opacity(0.25)))
+                .studioAction()
                 .accessibilityLabel("\(title): \(selection). Escolher fonte instalada")
                 .popover(isPresented: $isOpen, arrowEdge: .bottom) {
                     VStack(alignment: .leading, spacing: 10) {

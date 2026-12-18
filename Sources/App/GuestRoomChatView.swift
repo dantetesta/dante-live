@@ -59,7 +59,7 @@ struct GuestRoomChatView: View {
                     ForEach(guests.chatRecipients, id: \.id) { participant in
                         Text("@\(participant.name) • privada").tag(participant.id)
                     }
-                }.labelsHidden().accessibilityLabel("Destinatário da mensagem")
+                }.studioPicker().labelsHidden().accessibilityLabel("Destinatário da mensagem")
                 HStack {
                     TextField("Escreva para os participantes", text: $draft, axis: .vertical)
                         .lineLimit(1...3).onSubmit(send)

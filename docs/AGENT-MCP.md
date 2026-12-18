@@ -1,22 +1,46 @@
 # Dante Live por MCP local
 
-Na versão 0.1.39, os ajustes de janela, o mixer compacto e a revisão visual da live são exclusivos do aplicativo. As ferramentas de cenas e fontes, seus esquemas e permissões permanecem iguais. O botão de revisão da live não expõe o início de transmissão por MCP.
+## Versão e ativação
 
-Revisão da 0.1.38: a remoção de perfis pertence ao gestor nativo e não é exposta por MCP. O contrato de cenas/fontes, suas validações e os bloqueios durante operações ativas permanecem. A conversa dos participantes em janela separada também não altera ferramentas ou autorizações MCP. A validação do executável empacotado é registrada em STATUS.md.
+O aplicativo e o auxiliar `DanteLiveMCP` trabalham em conjunto. A versão 0.1.40 inclui o auxiliar 1.1.0 com 38 ferramentas. A 0.1.39 oferecia 14. Após atualizar o aplicativo, feche e reabra o cliente MCP e confira `tools/list`. O auxiliar novo sozinho não acrescenta comandos ao aplicativo antigo.
 
-O Dante Live pode expor ferramentas de edição de cenas para clientes compatíveis com MCP por **stdio**. A ponte é um executável nativo dentro do aplicativo; ela se conecta ao estúdio por um socket Unix privado do usuário. Não há porta HTTP de controle, token remoto ou acesso SSH.
+1. Abra **Dante Live → Preferências** e ative **Permitir edição local por IA (MCP)**. Confira se aparece **Conexão local ativa**.
+2. Clique em **Copiar configuração MCP**, adicione a configuração ao cliente local e recarregue a conexão. O comando aponta para o executável dentro da instalação em uso.
+3. Mantenha o aplicativo aberto. Conceda acesso apenas a clientes de confiança. O cliente pode alterar os projetos locais e configurar os dispositivos autorizados. Desligue a opção para fechar o socket.
 
-1. Abra o Dante Live e vá a **Dante Live → Preferências**.
-2. Ative **Permitir edição local por IA (MCP)**. O estado deve mostrar **Conexão local ativa**.
-3. Clique em **Copiar configuração MCP** e inclua o JSON copiado na configuração de servidores MCP do seu cliente. O caminho do comando corresponde à instalação do aplicativo que você abriu. Se mover o app, copie a configuração de novo.
-4. Reinicie ou recarregue a conexão MCP do cliente. O Dante Live precisa permanecer aberto.
+A integração usa stdio no cliente e um socket Unix privado do usuário no Mac. A revisão MCP é `2025-11-25`. O app processa os comandos na thread principal. A lista e a validação dos argumentos ficam em `Sources/App/AgentCatalog.swift`. O app revalida cada comando antes de alterar o projeto.
 
-Um pedido útil para a IA: “Liste as cenas e os tipos de fonte disponíveis; crie uma cena chamada Entrevista com fundo, título e QR Code. Mostre o plano antes de editar, faça as alterações e leia os elementos da cena para conferir as posições.”
+## Como preparar uma coleção
 
-Ferramentas disponíveis: `studio_overview`, `scene_items`, `source_types`, `source_options`, `scene_create`, `scene_rename`, `scene_select`, `source_add`, `source_update`, `source_reuse`, `item_transform`, `item_visibility`, `item_order` e `studio_undo`. As edições usam o mesmo motor, histórico de desfazer e salvamento local do editor. A lista restrita inclui fontes visuais, câmera macOS (`macos-avcapture`) e entrada de áudio CoreAudio (`coreaudio_input_capture`); consulte `source_types` e `source_options` no Mac em uso. A seleção de dispositivos usa as configurações da fonte e pode solicitar permissão do macOS. `source_reuse` também aceita um microfone existente, preservando o UUID e os controles de áudio compartilhados entre cenas. `scene_items` não devolve configurações privadas de fontes nem chaves de transmissão.
+1. Consulte `studio_overview`. Confira o perfil ativo, o canvas, a cena selecionada, o programa e `canEdit`. Consulte `profile_list` para obter os IDs locais, sem caminhos de projeto.
+2. Use `profile_create` com `name` para abrir um estúdio vazio. Para aproveitar dispositivos, filtros e posições, passe também `copyCurrent` como verdadeiro. A cópia tem projeto próprio. Os arquivos de imagem continuam nos caminhos originais e as contas e preferências de transmissão são globais. `profile_select` salva a coleção atual e abre outra por `profileID`. `profile_rename` recebe esse ID e `newName`. O histórico de desfazer é limpo ao trocar de perfil.
+3. Leia `scene_items` antes de editar. Use `offset` e `limit` (1 a 100) e continue com `nextOffset` quando presente. A lista segue a pilha de baixo para cima. Identifique o elemento pelo par cena e ID. Os dados de mixer, máscara e nomes de filtros excluem ajustes privados, caminhos, conteúdo do QR e credenciais.
+4. Consulte `source_types` e `source_options` para o Mac em uso. Crie, ajuste e confira os elementos. Fontes assíncronas podem estar aguardando o primeiro quadro. Releia as dimensões antes de posicioná-las.
+5. Verifique a coleção salva com `studio_overview` e `scene_items`. A seleção no modo estúdio só altera a prévia. Use `studio_take` com `cut` ou `fade` para aplicar a prévia ao programa local.
 
-Para adicionar um visualizador, leia em `scene_items` o `sourceUUID` de um item com `audio: true`; use `source_add` com tipo `dante_audio_visualizer` e `settings` contendo `audioSourceUUID`, `style` de 0 a 9, `primary` e `secondary` em RGB inteiro, `sensitivity` de 0,25 a 4 e `layoutWidth`/`layoutHeight`. O componente é apenas visual e não altera o áudio.
+## Ferramentas de edição
 
-As ferramentas de leitura continuam disponíveis durante uma live, mas as edições são recusadas enquanto houver transmissão, gravação, replay ou preparação em andamento. O MCP não inicia/encerra transmissão, não gerencia convidados e não expõe credenciais. Desative o interruptor nas Preferências para fechar imediatamente o socket. O cliente MCP que você configurar recebe poder de editar seu projeto local: conceda acesso somente a clientes de IA em que você confia e confira as alterações no canvas antes de transmitir.
+| Área | Ferramentas e comportamento |
+| --- | --- |
+| Cenas | `scene_create`, `scene_rename`, `scene_select`, `scene_order`, `scene_duplicate` e `scene_delete`. A duplicação compartilha as fontes. A última cena é preservada. |
+| Fontes | `source_add`, `source_update`, `source_reuse` e `source_rename`. Propriedades de uma fonte reutilizada valem em todas as cenas do perfil. Para imagens, informe um arquivo local legível com caminho absoluto. |
+| Elementos | `item_transform` altera posição, escala, rotação e recortes. `item_layout` aceita `fit`, `center` ou `native`. Use `item_lock`, `item_visibility`, `item_order` e `item_remove` para a instância na cena. Os índices de ordem começam em zero. |
+| Dispositivos | `display_list` fornece o UUID e a resolução de cada tela conectada. Em `source_options`, câmeras autorizadas usam `device` e `device_name`. Microfones autorizados usam `device_id`. `camera_mask` ajusta formato, proporção, arredondamento, zoom e posição do recorte. |
+| Áudio | `audio_set` aceita `muted`, `gainDB` de −60 a +26, `syncMS`, `tracks` e `monitoring`. O ganho usa a proteção de pico do mixer. A leitura de `volume` em `scene_items` é linear. |
+| Filtros | Consulte `filter_types` antes de `filter_add`, `filter_update` ou `filter_remove`. A máscara da câmera e os filtros internos de ganho e proteção usam seus controles próprios. |
+| Estúdio | `studio_mode`, `studio_take`, `studio_undo`, `studio_redo`, `canvas_set` e `studio_panel`. A resolução local usa dimensões pares e 24, 30 ou 60 FPS. As configurações globais de vídeo podem ser reaplicadas ao preparar a transmissão. |
 
-O protocolo implementado usa o ciclo `initialize`/`notifications/initialized` e `tools/list`/`tools/call` da revisão **2025-11-25** do MCP. Clientes que exigem exclusivamente revisões posteriores precisam negociar essa revisão ou usar um adaptador. A compatibilidade foi testada com mensagens JSON-RPC locais; ainda requer validação com os clientes específicos e com o aplicativo empacotado em macOS 14 e Intel físico.
+### Monitor, QR Code e visualizador
+
+Para adicionar uma tela, use `source_add` com o tipo `screen_capture`. Em `settings`, forneça `display_uuid` retornado por `display_list`. A captura exige permissão de tela do macOS. As opções booleanas `show_cursor` e `hide_obs` começam ativas. `source_update` também exige o UUID. Se a tela não estiver conectada, consulte a lista novamente. O MCP não enumera títulos de janelas ou aplicativos.
+
+Para adicionar um QR Code, use `dante_qrcode` com `qrType` igual a `url` ou `text` e o conteúdo em `qrValue`. O aplicativo valida o conteúdo e gera a imagem. QR Pix fica no editor nativo.
+
+O visualizador `dante_audio_visualizer` usa como `audioSourceUUID` o `sourceUUID` de um elemento com áudio. Configure `style` entre 0 e 9, `primary` e `secondary` em RGB inteiro, `sensitivity` entre 0,25 e 4 e as dimensões `layoutWidth` e `layoutHeight`. O visualizador não altera o som.
+
+## Limites e segurança
+
+- A leitura permanece disponível durante a live. As edições respeitam os bloqueios do estúdio, incluindo operações de saída, preparação, confirmação pendente, contagem regressiva, atualização, recuperação de projeto e sala de convidados em uso.
+- Para retirar uma cena, elemento ou filtro, o pedido exige `confirm` verdadeiro. `profile_request_removal` apenas solicita a confirmação nativa para um perfil adicional inativo. A pessoa precisa confirmar no Mac. O perfil inicial e o ativo são protegidos.
+- `studio_panel` solicita a abertura de um painel. Transmitir, encerrar uma transmissão, autorizar contas, enviar mensagens e operar convidados continuam ações da pessoa no aplicativo. Não há execução livre de comandos do motor.
+- O socket aceita mensagens de até 64 KiB, incluindo a quebra de linha. Ajustes de fontes e filtros devem ocupar menos de 16 KiB em JSON. O auxiliar entrega respostas válidas em texto e em `structuredContent` mesmo se a soma das duas representações ultrapassar 64 KiB.

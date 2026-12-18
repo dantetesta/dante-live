@@ -47,7 +47,7 @@ struct CameraMaskView: View {
                     if let snapshot { model.pushUndo(snapshot) }
                 }
             } label: { Label("Nativo • ajustar à cena", systemImage:"arrow.up.left.and.arrow.down.right").frame(maxWidth:.infinity) }
-                .buttonStyle(.bordered).tint(shape==0 ? .teal : .secondary)
+                .studioAction().tint(shape==0 ? .teal : .secondary)
             LazyVGrid(columns:[GridItem(.adaptive(minimum:78,maximum:110),spacing:6)],spacing:6) {
                 ForEach(formats) { format in
                     Button { update(["shape":format.shape,"aspect":format.aspect]) } label: {
@@ -55,10 +55,10 @@ struct CameraMaskView: View {
                             symbol(format)
                             Text(format.title).font(.system(size:10)).lineLimit(2).multilineTextAlignment(.center)
                         }.padding(.horizontal,4).frame(maxWidth:.infinity).frame(height:64)
-                            .background(isSelected(format) ? Color.teal.opacity(0.14) : Color.primary.opacity(0.04),in:RoundedRectangle(cornerRadius:8))
-                            .overlay(RoundedRectangle(cornerRadius:8).strokeBorder(isSelected(format) ? Color.teal : .clear))
+                            .contentShape(RoundedRectangle(cornerRadius: 13))
+                            .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 13))
                     }.buttonStyle(.plain).accessibilityLabel(format.title.replacingOccurrences(of:"\n",with:" "))
-                        .accessibilityAddTraits(isSelected(format) ? .isSelected : [])
+                        .studioSelection(isSelected(format))
                 }
             }.frame(maxWidth:400,alignment:.leading)
             if shape != 0 {
@@ -67,7 +67,7 @@ struct CameraMaskView: View {
                 control("Zoom",key:"zoom",range:1...4,fallback:1)
                 control("Horizontal",key:"panX",range:-1...1,fallback:0)
                 control("Vertical",key:"panY",range:-1...1,fallback:0)
-                Button("Centralizar enquadramento") { update(["zoom":1,"panX":0,"panY":0]) }.font(.caption)
+                Button("Centralizar enquadramento") { update(["zoom":1,"panX":0,"panY":0]) }.font(.caption).studioAction()
                 Text("O formato acompanha esta câmera em todas as cenas em que ela é reutilizada.").font(.caption2).foregroundStyle(.secondary)
             }
         }.disabled(item.flag("locked"))
@@ -86,7 +86,7 @@ struct CameraMaskView: View {
             Slider(value:Binding(get:{ values.number(key,fallback) },set:{ update([key:$0],undo:false) }),in:range,onEditingChanged:{ editing in
                 if editing { undoSnapshot=model.captureUndo() }
                 else if let undoSnapshot {model.pushUndo(undoSnapshot);self.undoSnapshot=nil}
-            }).accessibilityLabel(title)
+            }).studioSlider().accessibilityLabel(title)
         }
     }
 }

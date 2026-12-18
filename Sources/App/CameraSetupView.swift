@@ -123,7 +123,7 @@ struct CameraSetupView: View {
                 Text("Selecionar dispositivo…").tag("")
                 ForEach(devices) { Text($0.name).tag($0.id) }
                 if missingDevice { Text("Dispositivo salvo indisponível").tag(selectedDevice).disabled(true) }
-            }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity)
+            }.studioPicker().labelsHidden().frame(maxWidth: .infinity)
             if devices.isEmpty {
                 Text("Nenhuma câmera encontrada. Conecte uma câmera e atualize a lista.").font(.caption).foregroundStyle(.secondary)
             } else if missingDevice {
@@ -162,7 +162,7 @@ struct CameraSetupView: View {
                 ForEach(Array(choices.enumerated()), id: \.offset) { _, option in
                     Text(presetLabel(option.string("name"))).tag(option.string("value")).disabled(option.flag("disabled"))
                 }
-            }.labelsHidden().pickerStyle(.menu)
+            }.studioPicker().labelsHidden()
         }
     }
 

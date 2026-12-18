@@ -1,5 +1,9 @@
 # Matriz de equivalência funcional — estado consolidado
 
+0.1.40, build 41 — controles de vidro nativos do SwiftUI e AppKit no macOS 26 ou posterior, incluindo ações do estúdio, menus, seleção e mixer. O controle de ganho mantém semântica e escala nativas. A mudança visual preserva os comandos do motor e do MCP. Veja a [validação local](STATUS.md).
+
+0.1.40, build 41 — [MCP local](AGENT-MCP.md) com perfis vazios ou copiados, monitor por UUID, mixer, máscaras, filtros, QR gerado localmente, edição de cenas e prévia/programa. Remoção de perfil exige confirmação no app. Transmissão e contas permanecem sob controle local.
+
 [Versão experimental 0.1.39, build 40](https://github.com/dantetesta/dante-live/releases/tag/v0.1.39) — janela adaptativa de 720 × 480 pontos, controles e laterais em Liquid Glass quando disponível, mixer compacto e configurações redimensionáveis. A preparação do YouTube mostra a situação do vídeo salvo e encaminha a revisão para a confirmação já existente. As ferramentas MCP permanecem com o mesmo contrato. Testes locais e pendências de integração estão em [STATUS.md](STATUS.md).
 
 Versão 0.1.38: remoção de perfis adicionais inativos com confirmação e Lixeira, preservando o perfil inicial/ativo e os bloqueios de operação. Falha de catálogo restaura os arquivos. A conversa dos participantes usa janela nativa independente. Gestão de perfis e posicionamento de painéis continuam fora do contrato MCP. As suítes locais passaram. Pré-release 0.1.38 publicada com app/DMG notarizados, hashes públicos e feed Sparkle verificados; validação visual do gestor e hardware físico permanecem pendentes.

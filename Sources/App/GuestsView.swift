@@ -40,7 +40,7 @@ struct GuestsView: View {
                         VStack(alignment:.leading,spacing:12) {
                             HStack { Image(systemName:"person.crop.circle.fill").font(.title);VStack(alignment:.leading) {Text(guest.name).font(.headline);Text(guest.status).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Copiar convite") {guests.copy(guest)}.disabled(guests.link(guest)==nil) }
                             HStack {
-                                Button(guest.admitted ? "Inserir nesta cena" : "Colocar na cena") {guests.admit(guest.id)}.buttonStyle(.borderedProminent).disabled(guest.peer==nil)
+                                Button(guest.admitted ? "Inserir nesta cena" : "Colocar na cena") {guests.admit(guest.id)}.studioAction(prominent: true).disabled(guest.peer==nil)
                                 Button("Inserir tela") {guests.insertScreen(guest.id)}.disabled(guest.peer==nil)
                                 Spacer();Button("Revogar convite",role:.destructive) {studio.confirm("Desconectar \(guest.name) e invalidar este convite?") {guests.revoke(guest.id)}}
                             }
@@ -50,7 +50,7 @@ struct GuestsView: View {
                 }
             }.frame(minHeight:180,maxHeight:340)
             if let message=guests.message { Text(message).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true) }
-            HStack { if guests.busy {ProgressView().controlSize(.small)};Button(guests.busy ? "Preparando link…" : "Convidar participante") {guests.createInvite()}.buttonStyle(.borderedProminent).disabled(guests.busy || guests.invites.count>=GuestModel.maximumGuests);Spacer();Text(guests.vpsEnabled ? "VPS para convidados ativa" : guests.hasTURN ? "Rota alternativa configurada" : "Conexão direta automática").font(.caption).foregroundStyle(.secondary) }
+            HStack { if guests.busy {ProgressView().controlSize(.small)};Button(guests.busy ? "Preparando link…" : "Convidar participante") {guests.createInvite()}.studioAction(prominent: true).disabled(guests.busy || guests.invites.count>=GuestModel.maximumGuests);Spacer();Text(guests.vpsEnabled ? "VPS para convidados ativa" : guests.hasTURN ? "Rota alternativa configurada" : "Conexão direta automática").font(.caption).foregroundStyle(.secondary) }
             DisclosureGroup("Conexão e privacidade",isExpanded:$showNetwork) {
                 VStack(alignment:.leading,spacing:8) {
                     Text(guests.vpsEnabled ? "O convite usa a ponte HTTPS da sua VPS. A mídia usa WebRTC direto ou o servidor TURN quando a rede exige; não passa pelo link HTTPS." : "O link temporário usa Cloudflare Quick Tunnel, um serviço de testes sem garantia de disponibilidade. O link deixa de funcionar ao encerrar a sala. A mídia usa WebRTC direto ou TURN; não passa pelo túnel HTTPS.").font(.caption)
@@ -115,7 +115,7 @@ struct GuestsView: View {
                                     vpsToken="";vpsError=nil;editingVPS=false
                                     Task { await guests.testVPS() }
                                 } catch { vpsError=error.localizedDescription }
-                            }.buttonStyle(.borderedProminent).disabled(guests.inUse || guests.vpsChecking || (vpsToken.isEmpty && !guests.hasVPSConfiguration))
+                            }.studioAction(prominent: true).disabled(guests.inUse || guests.vpsChecking || (vpsToken.isEmpty && !guests.hasVPSConfiguration))
                             if guests.hasVPSConfiguration {
                                 Button("Cancelar") { editingVPS=false;vpsToken="";vpsError=nil }
                                 Button("Remover",role:.destructive) {

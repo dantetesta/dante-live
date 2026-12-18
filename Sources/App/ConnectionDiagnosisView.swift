@@ -44,7 +44,7 @@ struct ConnectionDiagnosisView: View {
                     if settings.document.selection == quality.rawValue && settings.video.fps == diagnosis.suggestedFPS {
                         Label("Você já está usando este preset", systemImage: "checkmark.circle").foregroundStyle(.teal)
                     } else {
-                        Button("Usar este preset") { settings.useSuggestion(diagnosis) }.buttonStyle(.borderedProminent)
+                        Button("Usar este preset") { settings.useSuggestion(diagnosis) }.studioAction(prominent: true)
                     }
                     if diagnosis.supports4K { Text("A velocidade também comporta 4K. Escolha essa opção se precisar de mais resolução e confira o desempenho do Mac.").font(.caption).foregroundStyle(.secondary) }
                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.teal.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))

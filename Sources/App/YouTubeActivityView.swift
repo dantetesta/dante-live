@@ -36,7 +36,7 @@ struct YouTubeActivitySettings: View {
     private func sizeControl(_ title: String, key: String, fallback: Double, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack { Text(title); Spacer(); Text("\(Int(settings.number(key, fallback))) px").monospacedDigit().foregroundStyle(.secondary) }
-            Slider(value: value(key, fallback: fallback, range: range), in: range).accessibilityLabel(title)
+            Slider(value: value(key, fallback: fallback, range: range), in: range).studioSlider().accessibilityLabel(title)
         }
     }
     private var componentScale: Binding<Double> {
@@ -100,7 +100,7 @@ struct YouTubeActivitySettings: View {
             Text("Em cartões menores, o ícone se ajusta ao espaço disponível.").font(.caption).foregroundStyle(.secondary)
             Divider()
             HStack { Text("Escala geral").font(.subheadline.bold()); Spacer(); Text("\(Int(componentScale.wrappedValue * 100))%").monospacedDigit().foregroundStyle(.secondary) }
-            Slider(value: componentScale, in: 0.5...2, step: 0.05).accessibilityLabel("Escala geral do componente")
+            Slider(value: componentScale, in: 0.5...2, step: 0.05).studioSlider().accessibilityLabel("Escala geral do componente")
             HStack {
                 Text("Aumenta cartão, ícone e fontes juntos, com desenho em nova resolução.").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 8)

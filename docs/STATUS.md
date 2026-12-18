@@ -12,6 +12,10 @@ O aplicativo e o auxiliar stdio compartilham o contrato de 38 ferramentas. O MCP
 
 A suíte de integração em projeto descartável exercitou perfis, transições locais, geração e edição de QR, filtros, mixer e recusas de edição. O teste stdio usou um socket temporário para reproduzir uma resposta local de 36 mil caracteres que, duplicada em JSON-RPC, excede 64 KiB. O teste de monitor usou uma tela simulada e verificou a recusa de alvos inválidos e ausência de autorização. A captura real por meio das novas ferramentas, a confirmação visual de remoção, o macOS 14 e o Intel físico continuam sem validação nesta etapa. Veja [o contrato MCP](AGENT-MCP.md).
 
+### Empacotamento do auxiliar de convidados
+
+A compilação do cloudflared usa uma sobreposição do Go para desativar o servidor Hello World, sua chave de demonstração e sua âncora de confiança. O auxiliar também é compilado sem os endereços de telemetria Sentry do fornecedor. As fontes fixadas em vendor permanecem intactas. A exportação de fontes exclui arquivos de teste com chaves de demonstração. O comando de convite via HTTP local, o protocolo da sala e as permissões do MCP permanecem iguais.
+
 ## 0.1.39 — estúdio e preparação da live
 
 Publicada em 17/12/2026 como [pré-release experimental 0.1.39, build 40](https://github.com/dantetesta/dante-live/releases/tag/v0.1.39). O app Universal 2 e o DMG foram assinados com Developer ID, aprovados pela Apple e validados com os tickets anexados e o Gatekeeper. A imagem montada em modo somente leitura corresponde ao app assinado. Os três downloads públicos têm os mesmos SHA-256 dos arquivos locais. O catálogo assinado do Sparkle, as notas, o registro da versão e o link no README foram verificados no GitHub.

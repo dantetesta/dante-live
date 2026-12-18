@@ -90,7 +90,11 @@ included. Contributors can compile the app without that private signing key.
 Guest runtime (0.1.9): packaging/guests-lock.json pins LiveKitWebRTC release,
 WebRTC source commit/archive SHA256, build recipe revision and cloudflared source
 commit. The source bundle includes WebRTC and cloudflared source archives.
-Cloudflared is rebuilt unchanged with Go 1.27.2, go.mod/go.sum dependencies,
+The exported sources omit unused TLS test fixtures and the cloudflared
+Hello World demo identity. The build overlay in packaging/fetch-guests.py
+supplies the replacement hello_ca.go and omits the demo trust anchor and
+upstream Sentry endpoints.
+Cloudflared is rebuilt with Go 1.27.2, go.mod/go.sum dependencies,
 CGO_ENABLED=1 and MACOSX_DEPLOYMENT_TARGET=14.0 for arm64 and amd64; see
 packaging/fetch-guests.py. Go downloads checksummed dependencies/toolchain.
 WebRTC uses the pinned LiveKit precompiled XCFramework; upstream build recipes

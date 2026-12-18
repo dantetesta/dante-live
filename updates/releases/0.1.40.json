@@ -1,0 +1,16 @@
+{
+  "version": "0.1.40",
+  "build": 41,
+  "url": "https://github.com/dantetesta/dante-live/releases/download/v0.1.40/Dante-Live-0.1.40-macOS-universal.dmg",
+  "length": 99693702,
+  "sha256": "0be5e94f910c63db85038e9a33f18b3b9727f882cc8e4f42f492e666bea3ac97",
+  "signature": "9Iaw5rGz2ezXiq5gfh3iYgLxk2wcYet9Q93UmWO8Q1ItTHJ6Pdozs/w/aWfpCZklDT8ifOLCTpkNGXrJ1llADQ==",
+  "minimumSystemVersion": "14.0",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "publishedAt": "2026-12-18T00:17:42.677319+00:00",
+  "changelog": "## Liquid Glass nos controles e 38 ferramentas para IA\n\n- **Controles do estúdio.** No macOS 26 ou posterior, o Liquid Glass chega aos botões, menus e seletores. A lista de fontes ganhou botões de vidro para mostrar, ocultar e bloquear elementos. O visual se adapta a Reduzir Transparência e Aumentar Contraste.\n- **Mixer de áudio.** Ajuste o volume de cada fonte com um controle vertical nativo. A escala de ganho foi preservada. Os medidores de nível se atualizam separadamente dos outros controles.\n- **MCP local.** O conjunto passou de 14 para 38 ferramentas. Um cliente de IA autorizado pode criar ou copiar perfis, organizar cenas, adicionar a captura de um monitor autorizado, gerar QR Codes de links ou textos e ajustar filtros, máscaras e áudio.\n- **Controle da transmissão.** O MCP pode operar a prévia e o programa local. A edição fica bloqueada durante a confirmação, a contagem regressiva e a transmissão. Remover um perfil exige confirmação no aplicativo.\n\n### Como atualizar\n\nFora de uma transmissão, feche o Dante Live, abra o DMG e arraste o aplicativo para Aplicativos. Se usa MCP, reinicie também o cliente de IA para carregar as novas ferramentas.\n\nVersão experimental 0.1.40 (build 41). Universal 2 para Apple Silicon e Intel com macOS 14 ou posterior. No macOS 14 e 15, os controles usam os materiais disponíveis no sistema. Aplicativo e DMG assinados com Developer ID e notarizados pela Apple. As fontes correspondentes acompanham a versão em um ZIP separado.\n\n### Validação\n\nTestes locais em Apple Silicon com projetos de demonstração e mídia sintética. A seleção de monitor por MCP foi testada com uma tela simulada. Ainda faltam testes em Intel físico, no macOS 14 e em transmissão pública.\n",
+  "notarized": true
+}

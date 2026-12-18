@@ -6,6 +6,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <link>https://github.com/dantetesta/dante-live/releases</link>
     <language>pt-BR</language>
     <item>
+      <title>Dante Live 0.1.40</title>
+      <pubDate>Fri, 18 Dec 2026 00:17:42 +0000</pubDate>
+      <sparkle:version>41</sparkle:version>
+      <sparkle:shortVersionString>0.1.40</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/dantetesta/dante-live/releases</sparkle:fullReleaseNotesLink>
+      <description sparkle:format="markdown">## Liquid Glass nos controles e 38 ferramentas para IA
+
+- **Controles do estúdio.** No macOS 26 ou posterior, o Liquid Glass chega aos botões, menus e seletores. A lista de fontes ganhou botões de vidro para mostrar, ocultar e bloquear elementos. O visual se adapta a Reduzir Transparência e Aumentar Contraste.
+- **Mixer de áudio.** Ajuste o volume de cada fonte com um controle vertical nativo. A escala de ganho foi preservada. Os medidores de nível se atualizam separadamente dos outros controles.
+- **MCP local.** O conjunto passou de 14 para 38 ferramentas. Um cliente de IA autorizado pode criar ou copiar perfis, organizar cenas, adicionar a captura de um monitor autorizado, gerar QR Codes de links ou textos e ajustar filtros, máscaras e áudio.
+- **Controle da transmissão.** O MCP pode operar a prévia e o programa local. A edição fica bloqueada durante a confirmação, a contagem regressiva e a transmissão. Remover um perfil exige confirmação no aplicativo.
+
+### Como atualizar
+
+Fora de uma transmissão, feche o Dante Live, abra o DMG e arraste o aplicativo para Aplicativos. Se usa MCP, reinicie também o cliente de IA para carregar as novas ferramentas.
+
+Versão experimental 0.1.40 (build 41). Universal 2 para Apple Silicon e Intel com macOS 14 ou posterior. No macOS 14 e 15, os controles usam os materiais disponíveis no sistema. Aplicativo e DMG assinados com Developer ID e notarizados pela Apple. As fontes correspondentes acompanham a versão em um ZIP separado.
+
+### Validação
+
+Testes locais em Apple Silicon com projetos de demonstração e mídia sintética. A seleção de monitor por MCP foi testada com uma tela simulada. Ainda faltam testes em Intel físico, no macOS 14 e em transmissão pública.
+</description>
+      <enclosure url="https://github.com/dantetesta/dante-live/releases/download/v0.1.40/Dante-Live-0.1.40-macOS-universal.dmg" length="99693702" type="application/octet-stream" sparkle:edSignature="9Iaw5rGz2ezXiq5gfh3iYgLxk2wcYet9Q93UmWO8Q1ItTHJ6Pdozs/w/aWfpCZklDT8ifOLCTpkNGXrJ1llADQ=="></enclosure>
+    </item>
+    <item>
       <title>Dante Live 0.1.39</title>
       <pubDate>Thu, 17 Dec 2026 17:10:07 +0000</pubDate>
       <sparkle:version>40</sparkle:version>
@@ -696,6 +722,6 @@ Release experimental, assinatura ad hoc, sem notarização Apple. Intel físico,
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: hGOnHPL/ReHv7it4P8lQZ3Gnr4UiBz6F3UTgS3bXZLu3JpXtnlcyU5/wQErJz6yL8z9YhxzqjV/CQ2TZpMCdBg==
-length: 65359
+edSignature: Ufw8L95hix43QN6HhTnSI50q2TkgHXDf5dG5HeCxPcxBS1P1G22T5OHXEgkyfsqzMaTpv9uxw6sNfNeVYL5mAw==
+length: 67893
 -->

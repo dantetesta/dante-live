@@ -1,0 +1,16 @@
+{
+  "version": "0.1.42",
+  "build": 43,
+  "url": "https://github.com/dantetesta/dante-live/releases/download/v0.1.42/Dante-Live-0.1.42-macOS-universal.dmg",
+  "length": 97140619,
+  "sha256": "b53beeb8aa6fe39388128b44ff30d1a3bf7f7feeb71660f2282f7363da0f17f8",
+  "signature": "d3f8+nA/dLSbhz9zcg8MklAGHUJJaSEL6BTu47Tkxmd78dDrMah5biP5Y8TzGaw1C8lePkNwYWe8f8Z1nPX1AQ==",
+  "minimumSystemVersion": "14.0",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "publishedAt": "2026-12-28T23:12:33.492104+00:00",
+  "changelog": "## YouTube e Facebook ao mesmo tempo\n\n- **Escolha onde transmitir.** Em **Configurações da live → Preparar live → Destinos**, selecione YouTube, Facebook Live ou YouTube + Facebook. Também dá para combinar um servidor RTMP manual com o Facebook.\n- **Acompanhe cada envio.** Em **Diagnóstico**, veja a situação de cada canal e pare um sem interromper o outro.\n- **Confira a conexão.** Os dois canais recebem a mesma imagem e o mesmo áudio. O Dante calcula o upload recomendado para os destinos escolhidos.\n- **Recupere seus projetos.** Se o arquivo principal de um perfil estiver danificado, o Dante tenta abrir a cópia anterior. Os alertas também distinguem problemas de conexão, codificação e espaço em disco.\n\n### Para usar o Facebook\n\nEm **Configurações da live → Facebook Live**, abra o Live Producer, confira o servidor RTMPS e cole a chave da transmissão. A chave vale só para a sessão, a menos que você escolha guardá-la no Acesso às Chaves do Mac.\n\nConfira o público de cada plataforma separadamente. Depois de iniciar o envio no Dante, veja a prévia no Live Producer e confirme a publicação se o Facebook solicitar. O chat integrado continua sendo o do YouTube.\n\n### Instalação e testes\n\nDante Live 0.1.42 (build 43), versão experimental para macOS 14 ou posterior, Apple Silicon e Intel. Fora de uma live, use a atualização pelo aplicativo ou abra o DMG e arraste o Dante Live para Aplicativos com o estúdio fechado. O aplicativo e o DMG têm assinatura Developer ID e notarização da Apple.\n\nO envio simultâneo foi testado em Apple Silicon com áudio e vídeo sintéticos e dois receptores locais. Ainda faltam testes em contas reais, em um Mac Intel físico e no macOS 14. O MCP mantém as 38 ferramentas e não pode iniciar nem parar transmissões.\n",
+  "notarized": true
+}

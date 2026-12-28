@@ -41,7 +41,9 @@ env DANTE_APP_PATH="$PWD/build/dev/Dante Live.app" bash scripts/test-placement.s
 env DANTE_APP_PATH="$PWD/build/dev/Dante Live.app" bash scripts/test-cancellation.sh
 ```
 
-Os testes usam diretórios isolados, fontes sintéticas e receptores locais. As portas 19350 e 19351 precisam estar livres. Não executam transmissão pública. Leia os exit codes e os resultados gerados em `evidence/runtime/`; esse diretório não deve ser publicado.
+Os testes do motor usam diretórios isolados, fontes sintéticas e receptores locais. Com `DANTE_TEST_RTMP=1`, deixe livres as portas TCP 19350 a 19354 em 127.0.0.1. A suíte simula inclusive um destino indisponível. Confira os códigos de saída e mantenha os resultados de `evidence/runtime/` fora da distribuição.
+
+O teste de áudio de aba requer Node.js, Google Chrome e o módulo Playwright. Se o módulo estiver fora de `build/guest-browser-qa/node_modules/playwright`, defina `DANTE_PLAYWRIGHT` com o caminho absoluto da pasta do módulo ao executar `scripts/test-browser-tab-audio.sh`. O teste usa uma aba local e áudio sintético.
 
 As suítes cobrem persistência, geometria, presets, processo de medição com fixtures, composição, gravação, mixer, replay e cancelamento de conexão. Não substituem testes de câmera/microfone físicos, permissões, longas sessões, latência fim a fim ou execução em um Mac Intel.
 

@@ -1,6 +1,6 @@
 # Matriz de equivalência funcional — estado consolidado
 
-**0.1.42 (43) • teste local de transmissão simultânea**
+[Versão experimental 0.1.42, build 43](https://github.com/dantetesta/dante-live/releases/tag/v0.1.42) — transmissão simultânea validada com receptores locais. Veja os [testes e limites](STATUS.md).
 
 | Recurso | Implementado | Limite de validação |
 |---|---|---|

@@ -1,10 +1,12 @@
-## 0.1.42 (43) • nova compilação de teste • 28/12/2026
+## 0.1.42 (43) • Facebook Live e transmissão simultânea • 28/12/2026
+
+A [pré-release experimental 0.1.42](https://github.com/dantetesta/dante-live/releases/tag/v0.1.42) corresponde ao commit `60c930d`. O commit `4afd5af` atualizou o botão de download, as notas e o catálogo Sparkle. Os downloads públicos do DMG e das fontes coincidiram com os arquivos locais e com o SHA-256 publicado. As assinaturas do catálogo público e do DMG passaram na verificação. O ZIP de fontes reúne 27 arquivos compactados, incluindo as fontes do aplicativo na revisão da tag.
 
 Este build mantém os destinos e o contrato MCP da 0.1.41. O aplicativo e o auxiliar MCP incluem arm64 e x86_64 para macOS 14 ou posterior. O app e o DMG receberam assinatura Developer ID e notarização da Apple. O Gatekeeper aceitou ambos. A verificação do volume montado confirmou o atalho para Aplicativos e a correspondência de todos os arquivos do app com a cópia assinada.
 
 Em Apple Silicon, passaram as 88 verificações do motor, 54 do aplicativo, 24 do chat, 3 do feed e 2 do MCP. Os dois receptores RTMP locais receberam os mesmos 59 pacotes de vídeo e 276 de áudio durante o trecho simultâneo. O segundo continuou após a parada do primeiro. Com o segundo indisponível, o primeiro seguiu ativo. As telas do Facebook e da confirmação foram renderizadas com dados de teste e as bibliotecas do DMG montado.
 
-A validação não incluiu uma live em contas reais nem um Mac Intel físico. A conferência local foi feita antes da publicação no canal de atualizações.
+Os testes complementares de propriedades de captura, gráficos de cena e áudio sintético de aba do Chrome passaram. A validação não incluiu uma live em contas reais, uma sessão longa, a instalação da atualização pelo aplicativo, a execução no macOS 14 ou um Mac Intel físico.
 
 ## 0.1.41 (42) • teste local de Facebook Live e envio duplo • 28/12/2026
 

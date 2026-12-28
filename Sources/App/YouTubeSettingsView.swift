@@ -23,7 +23,7 @@ struct YouTubeSettingsView: View {
     var body: some View {
         Form {
             Section("Conectar o YouTube") {
-                Toggle("Usar YouTube ao clicar em Transmitir", isOn: Binding(get: { settings.document.youtubeMode == true }, set: { value in settings.edit({ $0.youtubeMode = value }, immediate: true) }))
+                LiveDestinationPicker(model: model, settings: settings)
                 if !youtube.clientConfigured {
                     Text("Para agendar e configurar lives, importe o JSON OAuth de um aplicativo para computador com a YouTube Data API habilitada no Google Cloud.").font(.callout)
                 }
@@ -81,18 +81,23 @@ struct LiveConfirmationView: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Tudo pronto para entrar ao vivo?").font(.title2.bold())
             HStack(spacing: 16) { LiveCover(url: launch.thumbnailURL); VStack(alignment: .leading, spacing: 6) { Text(launch.title).font(.headline); Text(launch.channel); if let privacy = launch.privacy { Text(privacyName(privacy)).foregroundStyle(.secondary) } } }
-            LabeledContent("Servidor", value: launch.server)
+            if !launch.facebookOnly { LabeledContent("Servidor", value: launch.server) }
+            if let facebook = launch.facebook, let video = launch.confirmedVideo {
+                LabeledContent("Facebook Live", value: URL(string: facebook.server)?.host ?? "RTMPS")
+                DestinationBudget(video: video, count: launch.destinationCount, upload: model.liveSettings.document.uploadMbps)
+                Text("Confira a prévia e a publicação no Live Producer. A privacidade do YouTube não se aplica ao Facebook.").font(.callout).foregroundStyle(.orange)
+            }
             LabeledContent("Chave", value: "•••••••• • protegida")
             if let latency = launch.latency {
                 LabeledContent("Atraso no YouTube", value: latency == "ultraLow" ? "Ultrabaixo" : latency == "low" ? "Baixo" : "Normal")
                 if latency == "normal" { Text("Esta live usa um buffer maior no YouTube. Para conversar com o chat com menos atraso, escolha latência Ultrabaixa ao preparar a live.").font(.caption).foregroundStyle(.secondary) }
             }
             if launch.youtubeAccount == nil {
-                Text("O título e a capa acima são referências salvas neste Mac. RTMP envia áudio e vídeo, mas não publica esses dados no YouTube. Confira título, descrição, capa e visibilidade no YouTube Studio antes de iniciar; uma live agendada pode exigir também o botão Transmitir ao vivo no Studio.").font(.callout).foregroundStyle(.secondary)
+                Text("Configure título, capa e público na plataforma de destino. O envio por RTMPS transmite somente áudio e vídeo.").font(.callout).foregroundStyle(.secondary)
             } else if let id = launch.broadcastID, let url = URL(string: "https://www.youtube.com/watch?v=\(id)") { Link("Esta transmissão usará o vídeo já criado", destination: url) }
             else { Text("A confirmação cria a live no YouTube com estes dados. Depois da preparação, o vídeo começa após a contagem de 3 segundos.").font(.callout).foregroundStyle(.secondary) }
             Label("Após a preparação, você verá a contagem 3, 2, 1 antes de o envio começar.", systemImage: "timer").font(.callout).foregroundStyle(.secondary)
-            HStack { Button("Cancelar") { model.pendingLive = nil }.keyboardShortcut(.cancelAction); Spacer(); Button("Confirmar e transmitir") { model.confirmLive(launch) }.studioAction(prominent: true) }
+            HStack { Button("Cancelar") { model.pendingLive = nil }.keyboardShortcut(.cancelAction); Spacer(); Button(launch.destinationCount == 2 ? "Transmitir nos 2 destinos" : "Confirmar e transmitir") { model.confirmLive(launch) }.studioAction(prominent: true) }
         }.padding(24).frame(width: 560)
     }
 }

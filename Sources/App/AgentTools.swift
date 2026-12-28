@@ -105,8 +105,7 @@ enum AgentTools {
             let source = try text(arguments, "name")
             let settings = try sourceSettings(arguments, type: type, model: model)
             try run(model, "source.add", ["scene": scene, "type": type, "name": source, "settings": settings])
-            let item = model.scenes.first { $0.string("name") == scene }?.array("items").first { $0.string("name") == source }
-            return ["scene": scene, "name": source, "id": item?.sceneItemID ?? 0]
+            return try addedItem(in: scene, source: source, model: model)
         case "source_update":
             let source = try text(arguments, "name")
             let item = try sourceItem(source, in: model)
@@ -124,8 +123,7 @@ enum AgentTools {
                       ($0.number("width") > 0 || $0.flag("awaitingVideo") || $0.flag("audio"))
                   }) else { throw StudioError.message("Fonte existente não encontrada ou indisponível para reutilização.") }
             try run(model, "source.reuse", ["scene": scene, "name": source])
-            let item = model.scenes.first { $0.string("name") == scene }?.array("items").first { $0.string("name") == source }
-            return ["scene": scene, "name": source, "id": item?.sceneItemID ?? 0]
+            return try addedItem(in: scene, source: source, model: model)
         case "item_transform":
             let scene = try sceneName(arguments, model: model)
             let id = try itemID(arguments, scene: scene, model: model)
@@ -165,6 +163,15 @@ enum AgentTools {
         default:
             return try edit(name, args: arguments, model: model)
         }
+    }
+
+    private static func addedItem(in scene: String, source: String, model: StudioModel) throws -> [String: Any] {
+        // obs_scene_add appends a new item even if the scene already contains this source.
+        guard let item = model.scenes.first(where: { $0.entryName == scene })?.array("items").last,
+              item.entryName == source, item.sceneItemID > 0 else {
+            throw StudioError.message("Não foi possível confirmar o novo item. Consulte scene_items antes de repetir a operação.")
+        }
+        return ["scene": scene, "name": source, "id": item.sceneItemID]
     }
 
     static func run(_ model: StudioModel, _ operation: String, _ payload: [String: Any], undo: Bool = true) throws {

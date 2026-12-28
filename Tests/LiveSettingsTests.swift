@@ -1,6 +1,68 @@
 import Foundation
 
+@MainActor private func checkOutputStatus(_ model: StudioModel) {
+    let initial = model.state
+    let oldNotice = model.notice
+    let oldError = model.error
+    defer {
+        model.state = initial
+        model.updateOutputStatus()
+        model.notice = oldNotice
+        model.error = oldError
+    }
+    for (code, expected) in [(-8, "codificação"), (-7, "disco"), (-5, "conexão")] {
+        model.state["outputs"] = ["stream": ["code": code, "error": ""]]
+        model.updateOutputStatus()
+        let message = model.error ?? ""
+        precondition(message.contains(String(code)) && message.contains(expected), "Incorrect output message for \(code): \(message)")
+        precondition(code == -7 || !message.contains("disco"))
+        model.error = nil
+        model.updateOutputStatus()
+        precondition(model.error == nil, "A single failure must not reopen the same alert")
+    }
+    for flag in ["starting", "started", "active", "reconnecting", "stopping", "busy"] {
+        model.state["outputs"] = ["stream": [flag: true]]
+        precondition(model.streaming && model.active && model.updateCheckBlocked && !model.canSwitchProfile,
+                     "Unprotected stream phase: \(flag)")
+    }
+    model.state["outputs"] = ["stream": ["started": true, "active": true]]
+    model.updateOutputStatus()
+    let started = model.notice
+    model.state["outputs"] = ["stream": ["reconnecting": true]]
+    model.updateOutputStatus()
+    precondition(model.notice == started && model.streamStatus == "RECONECTANDO")
+    model.state["outputs"] = ["stream": ["reconnecting": true, "stopping": true]]
+    precondition(model.streamStatus == "FINALIZANDO")
+    model.state["outputs"] = ["stream": ["busy": true]]
+    precondition(model.streamStatus == "FINALIZANDO")
+    model.state["outputs"] = ["stream": [:] as [String: Any]]
+    model.updateOutputStatus()
+    precondition(!model.active && model.notice == "Transmissão encerrada" && model.streamStatus == "PARADA")
+    for flag in ["starting", "started", "active", "reconnecting", "stopping", "busy"] {
+        model.state["outputs"] = ["facebook": [flag: true]]
+        precondition(model.facebookStreaming && !model.primaryStreaming && model.active && model.updateCheckBlocked)
+        precondition(!model.canSwitchProfile && model.liveOperationInProgress)
+    }
+    model.state["outputs"] = ["facebook": ["started": true], "stream": ["code": -5]]
+    model.updateOutputStatus()
+    precondition(model.sendingVideo && model.error?.contains("outro destino") == true)
+    let overview = try! AgentTools.execute("studio_overview", arguments: [:], model: model)
+    precondition(overview.flag("live") && !overview.flag("canEdit") && overview["outputs"] == nil)
+    precondition((try? AgentTools.execute("scene_create", arguments: ["name": "blocked"], model: model)) == nil)
+    var room = GuestRoomStreamLifecycle()
+    precondition(!room.ended(["started": true], facebook: ["started": true]))
+    precondition(!room.ended([:], facebook: ["reconnecting": true]))
+    precondition(!room.ended([:], facebook: ["stopping": true]))
+    precondition(room.ended([:], facebook: [:]))
+    precondition(!room.ended([:], facebook: [:]))
+    precondition(!room.ended([:], facebook: ["started": true]))
+    precondition(room.ended([:]))
+    print("PASS: Facebook phases protect guests, profiles, updates and remaining destination")
+    print("PASS: output diagnostics, duplicate alert suppression and stream lifecycle guards")
+}
+
 @MainActor func runLiveSettingsTests(model: StudioModel, directory: URL) async throws {
+    checkOutputStatus(model)
     func verify(_ condition: @autoclosure () throws -> Bool) throws { let result = try condition(); precondition(result) }
     try verify(AudioBoostScale.position(for: 1) == AudioBoostScale.normalPosition)
     try verify(abs(AudioBoostScale.volume(for: AudioBoostScale.position(for: 2.5)) - 2.5) < 0.0001)
@@ -60,6 +122,60 @@ import Foundation
     var legacy = jsonObject(channelJSON); legacy["channels"] = nil; legacy["selectedChannelID"] = nil; legacy["youtubeMode"] = nil; legacy["manualLive"] = nil
     let migrated = try JSONDecoder().decode(LiveSettingsDocument.self, from: Data(jsonString(legacy).utf8))
     try verify(migrated.channels == nil && migrated.youtubeMode == nil && migrated.manualLive == nil)
+    try verify(migrated.facebook == nil && migrated.facebookMode == nil && migrated.destinationCount == 1)
+    for choice in LiveDestinationChoice.allCases {
+        channels.selectDestinations(youtube: choice.usesYouTube, facebook: choice.facebookMode)
+        try verify(LiveDestinationChoice(try channelStore.load()!) == choice)
+        try verify(channels.document.destinationCount == (choice.facebookMode == .additional ? 2 : 1))
+    }
+    try verify((try? channels.facebookConnection()) == nil)
+    channels.editFacebookKey("key-two")
+    try verify((try? channels.facebookConnection()) == nil)
+    channels.editFacebookKey("fb-session-only")
+    channels.flush()
+    let fbAccount = channels.document.facebook!.keyAccount
+    try verify(channelSecrets[fbAccount] == nil)
+    try verify(try channels.facebookConnection()?.key == "fb-session-only")
+    channels.rememberFacebookKey(true)
+    try verify(channelSecrets[fbAccount] == "fb-session-only" && channelSecrets[two.keyAccount] == "key-two")
+    let stored = try String(contentsOf: channelStore.url, encoding: .utf8)
+    try verify(!stored.contains("fb-session-only") && !stored.contains("key-two"))
+    let restored = LiveSettingsModel(model: model, store: channelStore, vault: channelVault)
+    restored.loadKey()
+    try verify(try restored.facebookConnection()?.key == "fb-session-only" && restored.key == "key-two")
+    for server in ["rtmp://live-api-s.facebook.com/rtmp/", "rtmps://facebook.com.example.test/rtmp/",
+                   "rtmps://live-api-s.facebook.com/rtmp/secret", "rtmps://live-api-s.facebook.com/rtmp/?key=secret",
+                   "rtmps://user@live-api-s.facebook.com/rtmp/"] {
+        restored.editFacebookServer(server); restored.flush()
+        try verify(restored.problem != nil && (try? restored.facebookConnection()) == nil)
+        try verify(try channelStore.load()?.facebook?.server == FacebookSettings.defaultServer)
+    }
+    restored.editFacebookServer(FacebookSettings.defaultServer)
+    restored.rememberFacebookKey(false)
+    try verify(channelSecrets[fbAccount] == nil && channelSecrets[two.keyAccount] == "key-two")
+    let original = model.liveSettings
+    model.liveSettings = restored
+    restored.selectDestinations(youtube: false, facebook: .only)
+    model.beginLive()
+    guard let single = model.pendingLive else { preconditionFailure("Missing Facebook confirmation") }
+    let args = single.streamArguments(video: restored.video)
+    try verify(single.facebookOnly && args["server"] == nil && args["key"] == nil && args["facebook"] != nil)
+    restored.editFacebookKey("new-key")
+    model.confirmLive(single)
+    try verify(!model.active && model.countdown.remaining == nil && model.error?.contains("mudaram") == true)
+    model.error = nil
+    restored.selectDestinations(youtube: false, facebook: .additional)
+    model.beginLive()
+    guard let pair = model.pendingLive else { preconditionFailure("Missing two-target confirmation") }
+    let both = pair.streamArguments(video: restored.video)
+    try verify(pair.destinationCount == 2 && both["key"] as? String == "key-two")
+    try verify((both["facebook"] as? [String:String])?["key"] == "new-key")
+    model.pendingLive = nil
+    model.liveSettings = original
+    let singleFit = ConnectionDiagnosis(uploadMbps: 12, fps: 30, videoBitrate: 6000, audioBitrate: 128)
+    let dualFit = ConnectionDiagnosis(uploadMbps: 12, fps: 30, videoBitrate: 6000, audioBitrate: 128, destinations: 2)
+    try verify(singleFit.currentFits && !dualFit.currentFits)
+    print("PASS: destination choices, Facebook-only and dual plan, credential isolation, confirmation, upload budget")
     try verify(channels.suggestedPresetName == "Preset personalizado 1")
     try verify(channels.savePreset(name: channels.suggestedPresetName)); try verify(channels.suggestedPresetName == "Preset personalizado 2")
     channels.renamePreset(channels.selectedPreset!.id, name: "Minha qualidade")

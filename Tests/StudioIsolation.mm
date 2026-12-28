@@ -16,6 +16,10 @@ static void command(dante_engine_t *engine,const char *op,NSDictionary *args) {
     if(!dante_engine_command(engine,op,json.c_str())){fprintf(stderr,"%s: %s\n",op,dante_engine_last_error(engine));abort();}
 }
 static obs_sceneitem_t *item(obs_scene_t *scene,const char *name) {return obs_scene_find_source(scene,name);}
+static NSDictionary *state(dante_engine_t *engine) {
+    NSString *json = [NSString stringWithUTF8String:dante_engine_state(engine)];
+    return [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+}
 static std::string title(obs_source_t *source) {
     auto *settings=obs_source_get_settings(source);std::string text=obs_data_get_string(settings,"text");obs_data_release(settings);return text;
 }
@@ -36,7 +40,13 @@ int main(int argc,char **argv) {@autoreleasepool {
     assert(obs_sceneitem_get_source(item(published,"Guest QA"))==guest);
     std::vector<uint8_t> camera(320*180*4,255);obs_source_frame frame={};
     frame.width=320;frame.height=180;frame.format=VIDEO_FORMAT_RGBA;frame.data[0]=camera.data();frame.linesize[0]=320*4;
-    obs_source_output_video(guest,&frame);pump(.2);dante_engine_state(engine);
+    obs_source_output_video(guest,&frame);
+    // Placement is resolved by the next state read after the first async frame is ready.
+    const double deadline = NSProcessInfo.processInfo.systemUptime + 3.0;
+    while ((!obs_source_get_width(guest) || !obs_source_get_height(guest)) &&
+           NSProcessInfo.processInfo.systemUptime < deadline) pump(.01);
+    assert(obs_source_get_width(guest) == frame.width && obs_source_get_height(guest) == frame.height);
+    dante_engine_state(engine);
     vec2 guestScale;obs_sceneitem_get_scale(item(published,"Guest QA"),&guestScale);
     assert(guestScale.x==1 && guestScale.y==1); // Initial placement never enlarges a new source.
     vec2 guestPosition;obs_sceneitem_get_pos(item(published,"Guest QA"),&guestPosition);
@@ -58,11 +68,20 @@ int main(int argc,char **argv) {@autoreleasepool {
         assert(!obs_sceneitem_visible(item(published,"Guest QA")));obs_source_release(program);
     }
     puts("PASS: Cut and Fade publish all staged edits even to the same scene");
+    command(engine,"scene.create",@{@"name":@"Next QA"});
+    command(engine,"scene.select",@{@"scene":@"Next QA",@"studio":@YES});
     std::string saved=dante_engine_save(engine);
     assert(saved.find("Dante program")==std::string::npos);
     obs_source_release(text);obs_source_release(guest);obs_source_release(previewSource);obs_source_release(transition);
     assert(dante_engine_load(engine,saved.c_str()));
+    NSDictionary *studio = state(engine);
+    assert([studio[@"selectedScene"] isEqual:@"Next QA"] && [studio[@"programScene"] isEqual:@"Cena 1"]);
     command(engine,"scene.select",@{@"scene":@"Cena 1",@"studio":@NO});
+    assert(dante_engine_load(engine,saved.c_str()));
+    NSDictionary *single = state(engine);
+    assert([single[@"programScene"] isEqual:@"Cena 1"]);
+    assert([single[@"selectedScene"] isEqual:single[@"programScene"]]);
+    puts("PASS: restoring a staged preview preserves program and selects it in single-canvas mode");
     transition=obs_get_output_source(0);program=obs_transition_get_active_source(transition);previewSource=obs_get_source_by_name("Cena 1");
     assert(program==previewSource);obs_source_release(program);obs_source_release(previewSource);obs_source_release(transition);
     dante_engine_destroy(engine);[[NSFileManager defaultManager] removeItemAtPath:directory error:nil];

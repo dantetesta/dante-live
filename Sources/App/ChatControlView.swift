@@ -141,7 +141,7 @@ struct ChatControlView: View {
                     Text(chat.status).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if studio.youtube.trackingLive && !chat.running && !chat.quotaBlocked { Button("Reconectar chat") { studio.youtube.reconnectChat { studio.streaming } } }
+                if studio.youtube.trackingLive && !chat.running && !chat.quotaBlocked { Button("Reconectar chat") { studio.youtube.reconnectChat { studio.primaryStreaming } } }
                 Button("Fechar") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(24)
             Divider()
@@ -318,12 +318,12 @@ private struct ChatComposerView: View {
                 Text("\(count)/200 caracteres").foregroundStyle(count > 200 ? Color.red : Color.secondary)
                 Spacer()
                 Button("Enviar", systemImage: "paperplane") { send() }
-                    .disabled(!youtube.canComposeChatMessage || !studio.streaming || count == 0 || count > 200)
+                    .disabled(!youtube.canComposeChatMessage || !studio.primaryStreaming || count == 0 || count > 200)
             }.font(.caption)
             if youtube.sendingChatMessage { ProgressView("Enviando…").controlSize(.small) }
             if let feedback {
                 Text(feedback).font(.caption).foregroundStyle(feedbackIsError ? .orange : .green)
-            } else if !youtube.canComposeChatMessage || !studio.streaming {
+            } else if !youtube.canComposeChatMessage || !studio.primaryStreaming {
                 Text("Disponível durante a live do YouTube iniciada por este canal.").font(.caption).foregroundStyle(.secondary)
             }
             Text("Links são enviados como texto e podem ser filtrados pelo YouTube. Cada envio custa 20 unidades; limite local de 100 envios em 24 horas.")
@@ -335,7 +335,7 @@ private struct ChatComposerView: View {
         feedback = nil
         Task {
             do {
-                try await youtube.sendChatMessage(submitted, isSending: { studio.streaming })
+                try await youtube.sendChatMessage(submitted, isSending: { studio.primaryStreaming })
                 if draft == submitted { draft = "" }
                 feedbackIsError = false
                 feedback = "Mensagem confirmada pelo YouTube."

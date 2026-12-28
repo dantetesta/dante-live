@@ -6,8 +6,8 @@ APP="${DANTE_APP_PATH:-$ROOT/build/Dante Live.app}"
 OUT="$ROOT/build/tests"
 mkdir -p "$OUT" evidence/runtime
 ARCH="$(uname -m)"
-xcrun clang++ -std=c++17 -fobjc-arc -O2 -target "$ARCH-apple-macos14.0" \
-  -I vendor/obs-studio/libobs -I vendor/simde -I build/generated -I Sources/Bridge \
+xcrun clang++ -DDANTE_TEST_LOOPBACK=1 -std=c++17 -fobjc-arc -O2 -target "$ARCH-apple-macos14.0" \
+  -I vendor/obs-studio/libobs -I vendor/simde -I "$(dirname "$APP")/generated" -I Sources/Bridge \
   -F "$ROOT/vendor/guest-runtime/LiveKitWebRTC.xcframework/macos-arm64_x86_64" \
   -F "$APP/Contents/Frameworks" Sources/Bridge/DanteEngine.mm Tests/EngineSmoke.mm \
   -framework AppKit -framework Foundation -framework VideoToolbox -framework LiveKitWebRTC -framework libobs \
@@ -18,15 +18,34 @@ codesign --force --sign - "$OUT/EngineSmoke"
 ln -sfn "$APP/Contents/MacOS/obs-ffmpeg-mux" "$OUT/obs-ffmpeg-mux"
 if [[ "${DANTE_TEST_RTMP:-0}" == 1 ]]; then
   command -v ffmpeg >/dev/null
-  ffmpeg -nostdin -hide_banner -loglevel error -listen 1 -i rtmp://127.0.0.1:19350/live/test \
-    -c copy -f flv -y evidence/runtime/loopback-received.flv > evidence/runtime/loopback-receiver.log 2>&1 &
-  RECEIVER_PID=$!
-  trap 'kill "$RECEIVER_PID" 2>/dev/null || true' EXIT
+  receivers=()
+  trap 'for pid in "${receivers[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+  receive() {
+    ffmpeg -nostdin -hide_banner -loglevel error -listen 1 -i "rtmp://127.0.0.1:$1/live/$2" \
+      -c copy -f flv -y "evidence/runtime/loopback-$3.flv" > "evidence/runtime/loopback-$3.log" 2>&1 &
+    receivers+=("$!")
+  }
+  receive 19350 test received
+  receive 19352 second facebook
+  receive 19353 solo solo
+  receive 19354 survivor survivor
   sleep 1
-  kill -0 "$RECEIVER_PID"
+  for pid in "${receivers[@]}"; do kill -0 "$pid"; done
 fi
 "$OUT/EngineSmoke" "$APP" "$ROOT/evidence/runtime"
 if command -v ffprobe >/dev/null; then
+  if [[ "${DANTE_TEST_RTMP:-0}" == 1 ]]; then
+    for target in received facebook solo survivor; do
+      python3 - "$target" <<'CHECK'
+import json,subprocess,sys
+path='evidence/runtime/loopback-'+sys.argv[1]+'.flv'
+probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',path]))
+assert {'h264','aac'} <= {s['codec_name'] for s in probe['streams']}
+assert float(probe['format']['duration']) > 1
+print('PASS loopback H264/AAC',sys.argv[1],probe['format']['duration'])
+CHECK
+    done
+  fi
   RECORDING="$(python3 -c 'import json;print(json.load(open("evidence/runtime/engine-smoke.json"))["recording"])')"
   ffprobe -v error -show_format -show_streams -of json "$RECORDING" > evidence/runtime/recording-probe.json
   python3 - <<'PY'

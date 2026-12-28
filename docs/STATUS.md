@@ -1,3 +1,53 @@
+## 0.1.42 (43) • nova compilação de teste • 28/12/2026
+
+Este build mantém os destinos e o contrato MCP da 0.1.41. O aplicativo e o auxiliar MCP incluem arm64 e x86_64 para macOS 14 ou posterior. O app e o DMG receberam assinatura Developer ID e notarização da Apple. O Gatekeeper aceitou ambos. A verificação do volume montado confirmou o atalho para Aplicativos e a correspondência de todos os arquivos do app com a cópia assinada.
+
+Em Apple Silicon, passaram as 88 verificações do motor, 54 do aplicativo, 24 do chat, 3 do feed e 2 do MCP. Os dois receptores RTMP locais receberam os mesmos 59 pacotes de vídeo e 276 de áudio durante o trecho simultâneo. O segundo continuou após a parada do primeiro. Com o segundo indisponível, o primeiro seguiu ativo. As telas do Facebook e da confirmação foram renderizadas com dados de teste e as bibliotecas do DMG montado.
+
+A validação não incluiu uma live em contas reais nem um Mac Intel físico. A conferência local foi feita antes da publicação no canal de atualizações.
+
+## 0.1.41 (42) • teste local de Facebook Live e envio duplo • 28/12/2026
+
+Em **Configurações da live → Preparar live → Destinos**, escolha a plataforma ou o par. A aba **Facebook Live** usa o servidor RTMPS e a chave do Live Producer. A chave é temporária por padrão. A opção de guardar usa uma conta própria do Acesso às Chaves. Arquivos antigos de configuração continuam com o destino anterior. O modo manual e o YouTube conectado preservam as respectivas credenciais.
+
+O app valida o plano confirmado antes da preparação e ao final da contagem. A ponte prepara as duas saídas antes de iniciar a rede. Elas mantêm referências próprias ao mesmo par de encoders. Em **Diagnóstico**, parar somente um envio mantém a composição e a sala do outro. A transmissão global termina quando a última saída está em repouso. O chat e o encerramento pela API do YouTube acompanham somente a saída principal. O Facebook exige confirmação do operador no Live Producer conforme a configuração do evento.
+
+Para reproduzir o teste de motor, defina DANTE_APP_PATH com o caminho absoluto do app compilado e DANTE_TEST_RTMP=1 ao executar scripts/test-engine.sh. O teste usa mídia sintética e receptores em loopback. A exceção para simular o destino do Facebook em 127.0.0.1 só existe no executável de testes. A distribuição exige RTMPS para o Facebook.
+
+**Verificação do build 42.** Executável e auxiliar MCP compilados em arm64 e x86_64 para macOS 14. Os testes locais passaram em Apple Silicon. Foram 88 verificações no motor, 54 registros de sucesso no aplicativo, 24 no chat, 3 testes do feed e 2 verificações do protocolo MCP. Os receptores locais receberam H.264 e AAC. Os primeiros 59 pacotes de vídeo e 277 de áudio coincidiram por SHA-256 nas duas saídas. O segundo envio continuou ao parar o primeiro. Em outro teste o principal continuou com o segundo destino indisponível. As telas de configuração e confirmação foram renderizadas com dados de teste.
+
+O app e o DMG de teste receberam assinaturas Developer ID, aprovação de notarização e tickets da Apple. Gatekeeper aceitou os dois. A 0.1.41 ficou restrita a testes locais. O compilador continua avisando sobre a API obsoleta obs_add_data_path.
+
+Permanecem pendentes a validação nas contas reais, a transmissão longa em redes distintas e a execução em hardware Intel.
+
+## Revisão local de confiabilidade após a 0.1.40 — 22/12/2026
+
+As correções sobre a base `2928a34` foram integradas à 0.1.42. A revisão comparou as versões 0.1.39 e 0.1.40 e seguiu os caminhos de edição, persistência, restauração e estado das saídas até a ponte nativa.
+
+### Falhas reproduzidas e correções
+
+| Área | Falha anterior | Comportamento verificado |
+| --- | --- | --- |
+| Programa e prévia | Em tela única, o editor podia selecionar a prévia salva enquanto o canvas exibia o programa. | `StudioIsolation.mm` confirma que a seleção acompanha o programa em tela única. O modo estúdio preserva a separação. |
+| Recuperação de perfil | Um JSON legível sem cenas bloqueava a troca mesmo com cópia anterior válida. | `checkProfileRecovery` recupera o perfil pelo MCP, preserva os bytes recusados e mantém o perfil ativo se as duas versões forem inválidas. A abertura e a troca usam a mesma rotina. |
+| Histórico em disco | Salvar conteúdo idêntico substituía a revisão anterior. Uma cópia danificada sozinha parecia um projeto novo. | `ProjectStoreTests` cobre os dois casos. A comparação de conteúdo é byte a byte. Uma violação de credenciais interrompe a restauração antes de carregar o arquivo. |
+| Instâncias no MCP | `source_reuse` retornava o primeiro item com aquele nome. | `EditorInteractionTests` move só a segunda instância. As duas mantêm o mesmo UUID de fonte e IDs distintos. |
+| Saídas | O sinal isolado `started` deixava a edição disponível. O alerta de código −8 sugeria verificar disco. | `checkOutputStatus` simula as fases e verifica os bloqueios e a supressão de avisos repetidos. `OutputStatus` distingue codificação (−8), espaço em disco (−7) e desconexão (−5). A finalização prevalece sobre a reconexão. |
+
+O teste nativo de isolamento falhou uma vez ao verificar posição após espera fixa de 200 ms. Agora aguarda as dimensões reais do primeiro quadro por até três segundos e ainda exige a posição e a escala exatas. Passou em três execuções consecutivas com a ponte recompilada.
+
+### Validação e limites
+
+Compilação do aplicativo para arm64 e x86_64 com alvo macOS 14. Execução local em Apple Silicon com projetos temporários, áudio e vídeo sintéticos. `scripts/test-engine.sh` com `DANTE_TEST_RTMP=1` passou em 71 verificações, incluindo envio a loopback, cancelamento de conexão indisponível e bloqueio da troca de projeto durante a conexão. O ffprobe confirmou H.264 e AAC na gravação e no replay. O teste de protocolo verificou o catálogo de 38 ferramentas e a resposta grande em socket isolado. Sem sessão pública, dispositivos físicos, OAuth real ou execução em Intel.
+
+Com a ponte recompilada, `scripts/test-app.sh` e `scripts/test-chat.sh` terminaram com sucesso, com 51 e 23 verificações marcadas como `PASS` respectivamente. Há cobertura comum entre as duas suítes. Os três testes do catálogo de atualizações também passaram. O teste de TURN verifica configurações locais, sem comprovar uma conexão externa.
+
+### Prioridades ainda abertas
+
+1. **Proteção contra falha dupla.** Em `StudioModel.createProfileForEditing` e `selectProfileForEditing`, os caminhos de reversão descartam o retorno de `dante_engine_load`. Se o catálogo e a restauração falharem juntos, o salvamento seguinte pode gravar a composição errada. Testar essa sequência com falhas controladas e suspender gravações com `preserveFailedProject` se a reversão falhar. Risco identificado por leitura, sem reprodução da falha dupla.
+2. **Estabilidade em sessões longas.** A nova mensagem de codificação não resolve a causa do incidente de 17/12. Medir IOSurfaces, memória e erros do codificador ao longo do tempo, isolando prévia, captura e sobreposições. Os testes curtos não demonstram estabilidade por horas.
+3. **Manutenção dos comandos.** A ponte `DanteEngine.mm` tem 946 linhas e concentra operações de cenas, fontes, áudio e saídas em `dante_engine_command`. Separar por domínio quando esses caminhos forem alterados, mantendo validação e serialização em um ponto. No MCP, converter as 14 entradas antigas de `AgentCatalog` para o construtor `tool` já usado nas 24 novas e comparar integralmente `tools/list` antes e depois. A compilação também sinaliza o uso obsoleto de `obs_add_data_path` na ponte.
+
 ## 0.1.40 — controles do estúdio e MCP
 
 Publicada em 17/12/2026 (horário de Brasília) como [pré-release experimental 0.1.40, build 41](https://github.com/dantetesta/dante-live/releases/tag/v0.1.40). O app e o DMG passaram pela assinatura Developer ID, notarização Apple, validação de tickets e Gatekeeper. O instalador público montado em modo somente leitura contém o app assinado, idêntico ao local, e o atalho Aplicativos. Aplicativo, MCP e auxiliar de convidados incluem arm64 e x86_64. O catálogo assinado do Sparkle e o download foram verificados. Os hashes dos três arquivos públicos conferem.

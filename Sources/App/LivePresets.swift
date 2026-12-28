@@ -106,7 +106,7 @@ struct ConnectionDiagnosis {
     let title: String
     let summary: String
 
-    init(uploadMbps: Double, fps: Int, videoBitrate: Int, audioBitrate: Int) {
+    init(uploadMbps: Double, fps: Int, videoBitrate: Int, audioBitrate: Int, destinations: Int = 1) {
         let requestedFPS = fps == 60 ? 60 : 30
         self.suggestedFPS = requestedFPS
         guard uploadMbps.isFinite, uploadMbps > 0, uploadMbps <= 100_000 else {
@@ -116,7 +116,7 @@ struct ConnectionDiagnosis {
             return
         }
         self.uploadMbps = uploadMbps
-        let budget = uploadMbps * 1000 * LiveRecommendation.usableUploadFraction
+        let budget = uploadMbps * 1000 * LiveRecommendation.usableUploadFraction / Double(max(destinations, 1))
         currentFits = budget >= Double(videoBitrate + audioBitrate)
         supports4K = budget >= Double(LiveQuality.ultraHD.recommendedKbps(fps: requestedFPS) + 128)
         if budget >= Double(LiveQuality.qhd.recommendedKbps(fps: requestedFPS) + 128) {

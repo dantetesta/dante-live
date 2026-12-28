@@ -15,6 +15,16 @@ struct LiveLaunch: Identifiable {
     var localLiveID: String?
     var confirmedDraft: YouTubeDraft?
     var latency: String?
+    var facebook: FacebookConnection?
+    var confirmedVideo: LiveVideoSettings?
+    var facebookOnly: Bool { facebook?.mode == .only }
+    var destinationCount: Int { facebook?.mode == .additional ? 2 : 1 }
+    func streamArguments(video: LiveVideoSettings) -> [String: Any] {
+        var arguments: [String: Any] = ["encoder": video.encoder, "bitrate": video.bitrate, "audioBitrate": video.audioBitrate]
+        if !facebookOnly { arguments["server"] = server; arguments["key"] = key }
+        if let facebook { arguments["facebook"] = ["server": facebook.server, "key": facebook.key] }
+        return arguments
+    }
     func validateVideoLatency(_ video: LiveVideoSettings) throws {
         if youtubeAccount != nil, let latency, latency != "normal", max(video.width,video.height) >= 3840 {
             throw StudioError.message("O YouTube exige latência Normal para 4K. Escolha 1080p/1440p para menor atraso ou altere a latência da live para Normal antes de transmitir.")
@@ -525,11 +535,16 @@ struct LiveShareInfo: Equatable {
             guard let self else { throw CancellationError() }; return try await self.accessToken(event.account)
         }, isSending: isSending, preserveQueue: true)
     }
-    func endActive() {
+    func clearTracking() {
         activity.reset(); chat.reset()
         liveShare = nil
         livePoll?.cancel(); remoteLive = false
-        guard let event = activeEvent else { return }; activeEvent = nil
+        activeEvent = nil
+    }
+    func endActive() {
+        let previous = activeEvent
+        clearTracking()
+        guard let event = previous else { return }
         Task { [weak self] in
             guard let self else { return }
             do { try await self.api.transition(event.broadcast, status: "complete", token: self.accessToken(event.account)); self.message = "Live encerrada no YouTube." }

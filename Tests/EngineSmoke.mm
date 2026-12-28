@@ -113,9 +113,13 @@ int main(int argc,char **argv) {
         bool started=command(e,"recording.start",@{@"path":recording,@"bitrate":@1200});check(started,@"real MKV recording start");
         if(started)check(configuredOutput(e,@"recording",160),@"recording encoder readback CBR1200 keyframe2 AAC160 default");
         NSDictionary *during=@{};
-        bool localRTMP=getenv("DANTE_TEST_RTMP")!=nullptr;
+        bool localRTMP=getenv("DANTE_TEST_RTMP") && !strcmp(getenv("DANTE_TEST_RTMP"),"1");
         if(started){
-            if(localRTMP){check(command(e,"stream.start",@{@"server":@"rtmp://127.0.0.1:19350/live",@"key":@"test",@"bitrate":@1200}),@"local RTMP connection start");
+            if(localRTMP){
+                check(!command(e,"stream.start",@{@"server":@"rtmp://127.0.0.1:19350/live",@"key":@"test",
+                    @"facebook":@{@"server":@"rtmp://127.0.0.1:19352/live",@"key":@""}}),@"invalid destination blocks both starts");
+                check(command(e,"stream.start",@{@"server":@"rtmp://127.0.0.1:19350/live",@"key":@"test",@"bitrate":@1200,
+                    @"facebook":@{@"server":@"rtmp://127.0.0.1:19352/live",@"key":@"second"}}),@"two local RTMP destinations start");
                 check(configuredOutput(e,@"stream",128),@"stream encoder readback CBR1200 keyframe2 AAC128 default");
                 check(!command(e,"stream.start",@{@"server":@"rtmp://127.0.0.1:19350/live",@"key":@"test"}),@"duplicate RTMP start blocked while connecting");}
             pump(2);
@@ -126,6 +130,14 @@ int main(int argc,char **argv) {
             check(command(e,"audio.set",@{@"name":@"Synthetic audio",@"muted":@NO}),@"mixer unmute during recording");pump(2);
             during=state(e);check([during[@"recording"] boolValue],@"recording remains active");
             if(localRTMP){check([during[@"outputs"][@"stream"][@"started"] boolValue] && [during[@"outputs"][@"stream"][@"bytes"] unsignedLongLongValue]>0,@"simultaneous local RTMP carries encoded bytes");
+                NSDictionary *fb = during[@"outputs"][@"facebook"];
+                check([fb[@"started"] boolValue] && [fb[@"bytes"] longLongValue]>0,@"Facebook output carries encoded bytes");
+                check(!command(e,"stream.stop",@{@"target":@"unknown"}),@"invalid target cannot stop both");
+                check(command(e,"stream.stop",@{@"target":@"stream"}),@"stop only primary");
+                pump(1.5);
+                NSDictionary *now = state(e);
+                check([now[@"streaming"] boolValue] && ![now[@"outputs"][@"stream"][@"busy"] boolValue] &&
+                    [now[@"outputs"][@"facebook"][@"bytes"] longLongValue] > [fb[@"bytes"] longLongValue],@"shared encoder continues after primary stops");
                 check(command(e,"stream.stop",@{}),@"local RTMP stop");}
             check(!command(e,"video.configure",@{@"width":@320,@"height":@180,@"fps":@10}),@"video reconfiguration blocked during output");
             check(!dante_engine_load(e,saved.c_str()),@"project replacement rejected during recording");
@@ -153,6 +165,30 @@ int main(int argc,char **argv) {
         while([state(e)[@"replaying"] boolValue] && replayDeadline.timeIntervalSinceNow>0)pump(0.1);
         check(![state(e)[@"replaying"] boolValue],@"replay returns idle");
         check([[[NSFileManager defaultManager] attributesOfItemAtPath:replayPath error:nil][NSFileSize] unsignedLongLongValue]>1000,@"saved replay contains encoded bytes");
+        if(localRTMP) {
+            auto stopAndWait=[&]{
+                check(command(e,"stream.stop",@{}),@"stop all streams");
+                NSDate *end=[NSDate dateWithTimeIntervalSinceNow:6];
+                while([state(e)[@"streaming"] boolValue] && end.timeIntervalSinceNow>0)pump(.05);
+                check(![state(e)[@"streaming"] boolValue],@"both RTMP services idle");
+            };
+            check(command(e,"stream.start",@{@"facebook":@{@"server":@"rtmp://127.0.0.1:19353/live",@"key":@"solo"},@"bitrate":@1200}),@"Facebook-only start");
+            pump(3);
+            NSDictionary *solo=state(e)[@"outputs"];
+            check([solo[@"facebook"][@"started"] boolValue] && ![solo[@"stream"][@"busy"] boolValue],@"Facebook-only running");
+            check(!dante_engine_load(e,saved.c_str()),@"Facebook protects project against replacement");
+            check(!command(e,"video.configure",@{@"width":@320,@"height":@180,@"fps":@10}),@"Facebook protects video configuration");
+            stopAndWait();
+            check(command(e,"stream.start",@{@"server":@"rtmp://127.0.0.1:19354/live",@"key":@"survivor",@"bitrate":@1200,
+                @"facebook":@{@"server":@"rtmp://127.0.0.1:19351/live",@"key":@"offline"}}),@"one unavailable destination");
+            pump(3);
+            NSDictionary *pair=state(e)[@"outputs"];
+            check([pair[@"stream"][@"started"] boolValue] && ![pair[@"facebook"][@"started"] boolValue],@"healthy stream survives Facebook failure");
+            check(command(e,"stream.stop",@{@"target":@"facebook"}),@"stop only failed destination");
+            pump(1.2);
+            check([state(e)[@"outputs"][@"stream"][@"bytes"] longLongValue] > [pair[@"stream"][@"bytes"] longLongValue],@"primary bytes advance independently");
+            stopAndWait();
+        }
         check(command(e,"stream.start",@{@"server":@"rtmp://127.0.0.1:19351/live",@"key":@"unavailable",@"bitrate":@1200}),@"unavailable loopback connection attempt");
         bool pending=[state(e)[@"streaming"] boolValue];
         if(pending)check(!dante_engine_load(e,saved.c_str()),@"project replacement rejected while RTMP connection pending");
@@ -162,7 +198,7 @@ int main(int argc,char **argv) {
         check(![state(e)[@"streaming"] boolValue],@"cancelled RTMP connection returns idle");
         NSDictionary *finalState=state(e);
         dante_engine_destroy(e);check(true,@"engine teardown completed");
-        NSDictionary *report=@{@"checks":checks,@"failures":@(failures),@"catalog":catalog ?: @{},@"duringRecording":during,@"finalState":finalState,@"recording":recording,@"replay":replayPath,@"pendingConnectionObserved":@(pending),@"testCanvas":@"640x360/10fps",@"hardware":@"current Mac only; Intel untested",@"devicesUsed":@[],@"noDeviceCapture":@YES,@"streamTargets":localRTMP ? @[@"rtmp://127.0.0.1:19350/live/test",@"rtmp://127.0.0.1:19351/live/unavailable"] : @[@"rtmp://127.0.0.1:19351/live/unavailable"],@"moduleConfigDirectory":configDirectory,@"networkScopeNote":@"The harness requests only loopback streaming. Module initialization traffic is not measured by this test."};
+        NSDictionary *report=@{@"checks":checks,@"failures":@(failures),@"catalog":catalog ?: @{},@"duringRecording":during,@"finalState":finalState,@"recording":recording,@"replay":replayPath,@"pendingConnectionObserved":@(pending),@"testCanvas":@"640x360/10fps",@"hardware":@"current Mac only; Intel untested",@"devicesUsed":@[],@"noDeviceCapture":@YES,@"streamTargets":localRTMP ? @[@"rtmp://127.0.0.1:19350/live/test",@"rtmp://127.0.0.1:19351/live/unavailable",@"rtmp://127.0.0.1:19352/live/second",@"rtmp://127.0.0.1:19353/live/solo",@"rtmp://127.0.0.1:19354/live/survivor"] : @[@"rtmp://127.0.0.1:19351/live/unavailable"],@"moduleConfigDirectory":configDirectory,@"networkScopeNote":@"The harness requests only loopback streaming. Module initialization traffic is not measured by this test."};
         NSData *reportData=[NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted|NSJSONWritingSortedKeys error:nil];
         [reportData writeToFile:[directory stringByAppendingPathComponent:@"engine-smoke.json"] atomically:YES];
         [[NSFileManager defaultManager] removeItemAtPath:configDirectory error:nil];

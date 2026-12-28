@@ -14,7 +14,7 @@ struct LivePreparationView: View {
     private var locked: Bool { model.active || model.preparingLive || model.pendingLive != nil || model.updateInstalling || model.countdown.remaining != nil || youtube.busy }
     private var missingTitle: Bool { youtube.state.draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var titleTooLong: Bool { youtube.state.draft.title.count > 100 }
-    private var usingYouTubeAPI: Bool { settings.document.youtubeMode == true }
+    private var usingYouTubeAPI: Bool { settings.document.usesYouTube }
     private func manual<T>(_ path: WritableKeyPath<ManualLiveDraft, T>) -> Binding<T> {
         Binding(get: { settings.manualDraft[keyPath: path] }, set: { settings.editManualDraft(path, $0) })
     }
@@ -27,18 +27,18 @@ struct LivePreparationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Picker("Destino da transmissão", selection: Binding(get: { usingYouTubeAPI ? "api" : "rtmp" }, set: { mode in settings.edit({ $0.youtubeMode = mode == "api" }, immediate: true) })) {
-                    Text("YouTube").tag("api")
-                    Text("RTMP / RTMPS").tag("rtmp")
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 222)
-                if usingYouTubeAPI, youtube.account != nil {
-                    Divider().frame(height: 24)
-                    channel
-                    Spacer(minLength: 0)
-                    libraryActions
-                } else { Spacer() }
+                LiveDestinationPicker(model: model, settings: settings).frame(maxWidth: 320)
+                Spacer(minLength: 0)
+                if settings.document.facebookMode == .additional {
+                    Button("Configurar Facebook") { model.outputTab = "facebook" }.studioAction()
+                }
             }.disabled(locked)
-            if !usingYouTubeAPI {
+            if usingYouTubeAPI, youtube.account != nil {
+                HStack(spacing: 12) { channel; Spacer(minLength: 0); libraryActions }.disabled(locked)
+            }
+            if settings.document.facebookMode == .only {
+                FacebookSetupView(model: model, settings: settings, showDestinations: false)
+            } else if !usingYouTubeAPI {
                 manualPreparation
             } else if youtube.account == nil {
                 ContentUnavailableView {
@@ -147,7 +147,7 @@ struct LivePreparationView: View {
                 TextEditor(text: manual(\.description)).scrollContentBackground(.hidden).padding(8).frame(height: 150)
                     .background(fieldBackground).overlay(fieldBorder)
             }
-            Label("RTMP transmite áudio e vídeo. Sem conectar a API, o Dante não altera título, descrição, capa ou agendamento no YouTube.", systemImage: "info.circle")
+            Label("O RTMP envia áudio e vídeo. Configure título, descrição, capa e agendamento em cada plataforma.", systemImage: "info.circle")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Link("Configurar estes dados no YouTube Studio", destination: URL(string: "https://studio.youtube.com")!)
                 .font(.callout)

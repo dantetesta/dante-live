@@ -21,6 +21,14 @@ Versão experimental **0.1.40**. Assinado com Developer ID e notarizado pela App
 
 ---
 
+## Novidades da 0.1.42
+
+Em **Configurações da live → Preparar live → Destinos**, escolha **YouTube**, **Facebook Live** ou **YouTube + Facebook**. Também é possível combinar um servidor RTMP manual com o Facebook. As saídas compartilham vídeo e áudio. Confira o upload recomendado para o conjunto antes de transmitir. Em **Diagnóstico**, você pode acompanhar e parar cada envio separadamente.
+
+Na aba **Facebook Live**, abra o Live Producer, confira o servidor RTMPS e cole a chave da transmissão. Revise o público e a prévia no Facebook e confirme a publicação se solicitado. A privacidade do YouTube vale apenas para o YouTube. O chat integrado continua sendo o do YouTube.
+
+O envio simultâneo foi validado com dois receptores locais. Veja os [testes e limites](docs/STATUS.md) antes de usar em uma live.
+
 ## Novidades da 0.1.40
 
 No macOS 26 ou posterior, o Liquid Glass chega aos botões, menus, seletores e comandos de visibilidade e bloqueio das fontes. O mixer usa controles nativos de volume e mantém a escala de ganho. As opções de acessibilidade do Mac continuam disponíveis.
@@ -312,7 +320,7 @@ Medir CPU, GPU, memória, tempo por quadro, perdas e sincronização; reduzir c�
 
 ### Cobertura audiovisual
 
-Avançar na equivalência funcional com os recursos macOS do OBS, incluindo editor, filtros, saídas, browser, câmera virtual e integrações auditadas individualmente. A prioridade atual é a transmissão pelo YouTube, com RTMP manual e integração de agendamento por API. Outras redes e transmissão simultânea ficam para etapas posteriores.
+Avançar na equivalência funcional com os recursos macOS do OBS, incluindo editor, filtros, saídas, browser, câmera virtual e integrações auditadas individualmente. O estúdio permite transmitir pelo YouTube, por RTMP manual ou pelo Facebook Live. O envio simultâneo combina o Facebook com o YouTube ou com o servidor RTMP manual. O agendamento por API está disponível para o YouTube.
 
 ## Como colaborar
 

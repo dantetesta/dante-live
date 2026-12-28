@@ -40,6 +40,42 @@ struct SavedLiveChannel: Codable, Identifiable {
     var server: String
     var keyAccount: String
 }
+// Server and Keychain references may be saved. The credential and the
+// confirmed transmission plan stay in memory for the duration of the launch.
+enum FacebookMode: String, Codable { case only, additional }
+
+struct FacebookSettings: Codable {
+    static let defaultServer = "rtmps://live-api-s.facebook.com:443/rtmp/"
+    var server = defaultServer
+    var keyAccount = "facebook-\(UUID().uuidString)"
+    var remember = false
+
+    func validate() throws {
+        guard keyAccount.hasPrefix("facebook-"), UUID(uuidString: String(keyAccount.dropFirst(9))) != nil,
+              let url = URLComponents(string: server), url.scheme == "rtmps",
+              let host = url.host?.lowercased(), host.hasSuffix(".facebook.com"),
+              host.range(of: #"^[a-z0-9.-]+$"#, options: .regularExpression) != nil,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              url.port == nil || url.port == 443, ["/rtmp", "/rtmp/"].contains(url.percentEncodedPath)
+        else { throw StudioError.message("Cole apenas o servidor RTMPS do Facebook, sem a chave. Use o campo separado para a chave.") }
+    }
+}
+
+struct FacebookConnection: Equatable {
+    let server: String
+    let key: String
+    let mode: FacebookMode
+}
+
+extension LiveVideoSettings {
+    func requiredUploadMbps(destinations: Int) -> Double {
+        (Double(bitrate) + Double(audioBitrate)) * Double(destinations) / 1000 / LiveRecommendation.usableUploadFraction
+    }
+    var facebookQualityWarning: Bool {
+        max(width, height) > 1920 || min(width, height) > 1080 || fps > 60 || bitrate > (fps > 30 ? 9000 : 6000)
+    }
+}
+
 struct LiveSettingsDocument: Codable {
     var version = 1
     var video = LiveVideoSettings()
@@ -53,11 +89,17 @@ struct LiveSettingsDocument: Codable {
     var channels: [SavedLiveChannel]?
     var selectedChannelID: UUID?
     var youtubeMode: Bool?
+    var facebookMode: FacebookMode?
+    var facebook: FacebookSettings?
+    var usesYouTube: Bool { youtubeMode == true && facebookMode != .only }
+    var destinationCount: Int { facebookMode == .additional ? 2 : 1 }
+    var uploadPerDestination: Double { uploadMbps / Double(destinationCount) }
     var manualLive: ManualLiveDraft?
     var microphoneAlerts = true
     var audioWatchOverrides: [String: Bool] = [:]
     func validate() throws {
         try video.validate()
+        try facebook?.validate()
         try manualLive?.validate()
         guard version == 1, uploadMbps.isFinite, (0...100_000).contains(uploadMbps), presets.count <= 100,
               Set(presets.map(\.id)).count == presets.count,
@@ -121,6 +163,9 @@ struct LiveKeyVault {
     private let store: LiveSettingsStore
     private let vault: LiveKeyVault
     private let queue = PropertyEditQueue()
+    @Published private(set) var facebookKey = ""
+    private var loadedFacebookKey = false
+    private var facebookKeyDirty = false
     private var keyDirty = false
     private var readOnly = false
     private var loadedKey = false
@@ -141,6 +186,60 @@ struct LiveKeyVault {
     var pendingVideo: Bool {
         guard let model else { return false }
         return Int(model.canvasWidth) != video.width || Int(model.canvasHeight) != video.height || Int(model.state.number("fps")) != video.fps
+    }
+    var facebookServer: String { document.facebook?.server ?? FacebookSettings.defaultServer }
+    func selectDestinations(youtube: Bool, facebook: FacebookMode?) {
+        edit({ d in
+            d.youtubeMode = youtube && facebook != .only
+            d.facebookMode = facebook
+            if facebook != nil && d.facebook == nil { d.facebook = FacebookSettings() }
+        }, immediate: true)
+        if facebook != nil { loadFacebookKey() }
+    }
+    func editFacebookServer(_ server: String) {
+        edit { d in
+            if d.facebook == nil { d.facebook = FacebookSettings() }
+            d.facebook?.server = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+    func loadFacebookKey() {
+        guard !loadedFacebookKey, let fb = document.facebook, fb.remember else { return }
+        do { facebookKey = try vault.read(fb.keyAccount); loadedFacebookKey = true }
+        catch { problem = "Não foi possível acessar a chave do Facebook. Tente novamente ou digite a chave." }
+    }
+    func editFacebookKey(_ value: String) {
+        guard !readOnly else { return }
+        loadedFacebookKey = true
+        facebookKey = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        facebookKeyDirty = true
+        edit { if $0.facebook == nil { $0.facebook = FacebookSettings() } }
+    }
+    func rememberFacebookKey(_ remember: Bool) {
+        guard !readOnly else { return }
+        facebookKeyDirty = true
+        edit({ d in
+            if d.facebook == nil { d.facebook = FacebookSettings() }
+            d.facebook?.remember = remember
+        }, immediate: true)
+    }
+    func facebookConnection() throws -> FacebookConnection? {
+        guard let mode = document.facebookMode else { return nil }
+        loadFacebookKey()
+        guard let fb = document.facebook, !facebookKey.isEmpty, facebookKey.utf8.count <= 4096,
+              !facebookKey.contains("://"), facebookKey.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+            throw StudioError.message("Informe a chave do Facebook Live Producer no campo Chave de transmissão.")
+        }
+        try fb.validate()
+        if mode == .additional && !document.usesYouTube && facebookKey == key {
+            throw StudioError.message("Os dois destinos usam a mesma chave. Confira as conexões antes de transmitir.")
+        }
+        return FacebookConnection(server: fb.server, key: facebookKey, mode: mode)
+    }
+    func chooseFacebookQuality() {
+        edit({ d in
+            d.video.width = 1920; d.video.height = 1080; d.video.fps = 30
+            d.video.bitrate = 6000; d.video.audioBitrate = 128
+        }, immediate: true, custom: true)
     }
     var selectedQuality: LiveQuality? { LiveQuality(rawValue: document.selection) }
     var manualDraft: ManualLiveDraft { document.manualLive ?? ManualLiveDraft() }
@@ -182,7 +281,7 @@ struct LiveKeyVault {
         queue.cancel()
         return commit()
     }
-    var recommendation: LiveRecommendation? { selectedQuality.map { LiveRecommendation(quality: $0, fps: video.fps, uploadMbps: document.uploadMbps > 0 ? document.uploadMbps : nil) } }
+    var recommendation: LiveRecommendation? { selectedQuality.map { LiveRecommendation(quality: $0, fps: video.fps, uploadMbps: document.uploadMbps > 0 ? document.uploadPerDestination : nil) } }
 
     func edit(_ change: (inout LiveSettingsDocument) -> Void, immediate: Bool = false, custom: Bool = false) {
         guard !readOnly else { return }
@@ -196,7 +295,7 @@ struct LiveKeyVault {
     }
     func choose(_ selection: String) {
         if let quality = LiveQuality(rawValue: selection) {
-            let r = LiveRecommendation(quality: quality, fps: video.fps, uploadMbps: document.uploadMbps > 0 ? document.uploadMbps : nil)
+            let r = LiveRecommendation(quality: quality, fps: video.fps, uploadMbps: document.uploadMbps > 0 ? document.uploadPerDestination : nil)
             edit({ d in
                 d.selection = selection
                 d.video = LiveVideoSettings(width: quality.width, height: quality.height, fps: r.fps, bitrate: max(r.minimumBitrate, r.bitrate), audioBitrate: r.audioBitrate, encoder: model?.catalog.string("defaultEncoder") ?? "")
@@ -214,7 +313,7 @@ struct LiveKeyVault {
         edit({ d in
             d.uploadMbps = value; d.uploadMeasuredAt = measuredAt
             if let quality = LiveQuality(rawValue: d.selection) {
-                let r = LiveRecommendation(quality: quality, fps: d.video.fps, uploadMbps: value > 0 ? value : nil)
+                let r = LiveRecommendation(quality: quality, fps: d.video.fps, uploadMbps: value > 0 ? d.uploadPerDestination : nil)
                 d.video.bitrate = max(r.minimumBitrate, r.bitrate)
             }
         }, immediate: immediate)
@@ -346,6 +445,11 @@ struct LiveKeyVault {
                 document.channels?[index].server = document.server
             }
             try document.validate()
+            if facebookKeyDirty, let fb = document.facebook {
+                if fb.remember && !facebookKey.isEmpty { try vault.save(facebookKey, fb.keyAccount) }
+                else { try vault.delete(fb.keyAccount) }
+                facebookKeyDirty = false
+            }
             if keyDirty {
                 if document.rememberKey { try vault.save(key, document.keyAccount) }
                 else { try vault.delete(document.keyAccount) }

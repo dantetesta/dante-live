@@ -8,7 +8,7 @@ struct ConnectionDiagnosisView: View {
     var cancel: () -> Void
     @LegacyState private var details = false
     private var diagnosis: ConnectionDiagnosis {
-        ConnectionDiagnosis(uploadMbps: settings.document.uploadMbps, fps: settings.video.fps, videoBitrate: settings.video.bitrate, audioBitrate: settings.video.audioBitrate)
+        ConnectionDiagnosis(uploadMbps: settings.document.uploadMbps, fps: settings.video.fps, videoBitrate: settings.video.bitrate, audioBitrate: settings.video.audioBitrate, destinations: settings.document.destinationCount)
     }
     private var color: Color {
         switch diagnosis.state { case .unknown: .secondary; case .comfortable: .green; case .limited: .orange; case .insufficient: .red }
@@ -22,7 +22,9 @@ struct ConnectionDiagnosisView: View {
                 Image(systemName: running ? "wifi" : icon).font(.title2).foregroundStyle(color)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(running ? "Conferindo sua internet…" : diagnosis.title).font(.headline)
-                    Text(running ? "Aguarde o teste terminar para ver a recomendação atualizada." : diagnosis.summary).fixedSize(horizontal: false, vertical: true)
+                    if settings.document.facebookMode == nil || running {
+                        Text(running ? "Aguarde o teste terminar para ver a recomendação atualizada." : diagnosis.summary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             HStack(alignment: .center) {
@@ -36,7 +38,9 @@ struct ConnectionDiagnosisView: View {
                 if running { ProgressView().controlSize(.small); Button("Cancelar teste", action: cancel) }
                 else { Button(diagnosis.uploadMbps == nil ? "Testar minha conexão" : "Medir novamente", action: measure).disabled(!canMeasure) }
             }
-            if !running, let quality = diagnosis.suggestedQuality {
+            if settings.document.facebookMode != nil {
+                DestinationBudget(video: settings.video, count: settings.document.destinationCount, upload: settings.document.uploadMbps)
+            } else if !running, let quality = diagnosis.suggestedQuality {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("RECOMENDADO PARA VOCÊ").font(.caption.weight(.semibold)).foregroundStyle(.teal)
                     Text(diagnosis.suggestionLabel).font(.title3.bold())

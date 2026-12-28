@@ -20,6 +20,7 @@ struct OutputSettingsView: View {
         Page(id: "video", title: "Vídeo e áudio", symbol: "video"),
         Page(id: "connection", title: "Conexão RTMP", symbol: "antenna.radiowaves.left.and.right"),
         Page(id: "youtube", title: "Conta YouTube", symbol: "person.crop.circle"),
+        Page(id: "facebook", title: "Facebook Live", symbol: "video.badge.waveform"),
         Page(id: "status", title: "Diagnóstico", symbol: "waveform.path.ecg")
     ]
     var body: some View {
@@ -89,6 +90,7 @@ struct OutputSettingsView: View {
                 case "video": videoTab
                 case "connection": connectionTab
                 case "youtube": YouTubeSettingsView(model: model, youtube: model.youtube, settings: settings)
+                case "facebook": FacebookSetupView(model: model, settings: settings)
                 case "status": statusTab
                 default: LiveSetupView(model: model, settings: settings)
                 }
@@ -153,8 +155,8 @@ struct OutputSettingsView: View {
     private var connectionTab: some View {
         Form {
             Section("Destino da transmissão") {
-                Toggle("Usar conta conectada do YouTube", isOn: Binding(get: { settings.document.youtubeMode == true }, set: { value in settings.edit({ $0.youtubeMode = value }, immediate: true) }))
-                Text("Para título, capa e agendamento, conecte sua conta na aba YouTube. Com RTMP manual, configure os dados da live no YouTube Studio.").font(.caption).foregroundStyle(.secondary)
+                LiveDestinationPicker(model: model, settings: settings)
+                Text("Use os campos abaixo para o destino RTMP manual. Para o Facebook, use a aba Facebook Live.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Meus canais RTMP") {
                 Picker("Canal", selection: Binding(get: { settings.document.selectedChannelID?.uuidString ?? "" }, set: { settings.selectChannel(UUID(uuidString: $0)) })) {
@@ -193,18 +195,33 @@ struct OutputSettingsView: View {
     }
     private var statusTab: some View {
         Form {
-            let output = model.state.object("outputs").object("stream")
-            Section("Transmissão") {
-                LabeledContent("Estado", value: output.flag("reconnecting") ? "Reconectando" : output.flag("stopping") ? "Finalizando" : output.flag("started") ? "Ao vivo" : output.flag("starting") || output.flag("active") ? "Iniciando" : "Parada")
+            if model.requestedPrimary { destination("stream", model.primaryLabel) }
+            if model.requestedFacebook { destination("facebook", "Facebook Live") }
+            Section("Vídeo") {
                 LabeledContent("Canvas atual", value: "\(Int(model.canvasWidth)) × \(Int(model.canvasHeight)) • \(Int(model.state.number("fps", 30))) FPS")
-                if !output.string("error").isEmpty { Text(output.string("error")).foregroundStyle(.red) }
-                if output.flag("active") {
-                    LabeledContent("Quadros", value: "\(Int(output.number("frames")))")
-                    LabeledContent("Descartados", value: "\(Int(output.number("dropped")))")
-                    LabeledContent("Hardware", value: output.flag("hardwareConfirmed") ? "Confirmado" : "Não confirmado")
-                }
             }
         }.formStyle(.grouped)
+    }
+    private func destination(_ key: String, _ name: String) -> some View {
+        let output = model.state.object("outputs").object(key)
+        let status = OutputStatus(output)
+        return Section(name) {
+            LabeledContent("Estado", value: model.destinationStatus(key))
+            if !status.message.isEmpty {
+                Text(status.code == 0 ? status.message : "Código \(status.code) • \(status.message)").foregroundStyle(.red)
+            }
+            if status.phase != .idle {
+                LabeledContent("Quadros enviados / descartados", value: "\(Int(output.number("frames"))) / \(Int(output.number("dropped")))")
+                LabeledContent("Dados enviados", value: ByteCountFormatter.string(fromByteCount: Int64(output.number("bytes")), countStyle: .file))
+                LabeledContent("Hardware", value: output.flag("hardwareConfirmed") ? "Confirmado" : "Não confirmado")
+                if key == "facebook" {
+                    Link("Conferir publicação no Live Producer", destination: URL(string: "https://www.facebook.com/live/producer/")!)
+                }
+                if model.primaryStreaming && model.facebookStreaming && status.phase != .stopping {
+                    Button("Parar somente \(name)", role: .destructive) { model.confirmEndLive(target: key) }
+                }
+            }
+        }
     }
     private func videoBinding<T>(_ path: WritableKeyPath<LiveVideoSettings, T>, immediate: Bool = false) -> Binding<T> {
         Binding(get: { settings.video[keyPath: path] }, set: { settings.editVideo(path, $0, immediate: immediate) })

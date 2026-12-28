@@ -1,14 +1,24 @@
 # Dante Live por MCP local
 
+## Transmissão simultânea na 0.1.42
+
+O contrato mantém as 38 ferramentas. Em `studio_overview`, `live` considera qualquer saída ocupada, inclusive Facebook sozinho ou em reconexão. `canEdit` continua falso na preparação e até a última saída encerrar, além dos demais bloqueios do estúdio. Destinos, servidores, chaves e botões de iniciar ou parar uma live permanecem exclusivos do aplicativo. Os testes de estado em `Tests/LiveSettingsTests.swift` verificam a leitura filtrada e o bloqueio de edição.
+
 ## Versão e ativação
 
-O aplicativo e o auxiliar `DanteLiveMCP` trabalham em conjunto. A versão 0.1.40 inclui o auxiliar 1.1.0 com 38 ferramentas. A 0.1.39 oferecia 14. Após atualizar o aplicativo, feche e reabra o cliente MCP e confira `tools/list`. O auxiliar novo sozinho não acrescenta comandos ao aplicativo antigo.
+O aplicativo e o auxiliar `DanteLiveMCP` trabalham em conjunto. A versão 0.1.42 inclui o auxiliar 1.1.0 com 38 ferramentas. A 0.1.39 oferecia 14. Após atualizar o aplicativo, feche e reabra o cliente MCP e confira `tools/list`. O auxiliar novo sozinho não acrescenta comandos ao aplicativo antigo.
 
 1. Abra **Dante Live → Preferências** e ative **Permitir edição local por IA (MCP)**. Confira se aparece **Conexão local ativa**.
 2. Clique em **Copiar configuração MCP**, adicione a configuração ao cliente local e recarregue a conexão. O comando aponta para o executável dentro da instalação em uso.
 3. Mantenha o aplicativo aberto. Conceda acesso apenas a clientes de confiança. O cliente pode alterar os projetos locais e configurar os dispositivos autorizados. Desligue a opção para fechar o socket.
 
 A integração usa stdio no cliente e um socket Unix privado do usuário no Mac. A revisão MCP é `2025-11-25`. O app processa os comandos na thread principal. A lista e a validação dos argumentos ficam em `Sources/App/AgentCatalog.swift`. O app revalida cada comando antes de alterar o projeto.
+
+### Correções na 0.1.42
+
+- `source_add` e `source_reuse` confirmam o ID do item recém-inserido. Ao repetir a mesma fonte na mesma cena, use o novo `id` para posicionar a cópia. O `sourceUUID` e os controles da fonte continuam compartilhados.
+- `profile_select` segue a recuperação da abertura do app. Quando o motor recusa o projeto atual e aceita a cópia anterior, o arquivo recusado é preservado. Consulte `studio_overview` e `scene_items` depois da troca. Em tela única, a seleção acompanha o programa salvo. No modo estúdio, a prévia pode ser diferente.
+- `canEdit` permanece falso enquanto houver sinal de saída em andamento, inclusive durante reconexão e finalização. Permanecem as 38 ferramentas, os parâmetros e as permissões existentes.
 
 ## Como preparar uma coleção
 

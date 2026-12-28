@@ -43,7 +43,10 @@ const char *dante_engine_properties_with_settings(dante_engine_t *engine, const 
  * filter.add {name,type,filter,settings?:object}; filter.update {name,filter,settings:object}; filter.remove {name,filter};
  * media.play/pause/restart/stop {name}; media.seek {name,milliseconds};
  * recording.start {path:absoluteMKVPath,encoder?:id,bitrate?:kbps,audioBitrate?:kbps}; recording.stop {};
- * stream.start {server,key,encoder?:id,bitrate?:kbps,audioBitrate?:kbps}; stream.stop {};
+ * stream.start {server?,key?,facebook?:{server,key},encoder?:id,bitrate?:kbps,audioBitrate?:kbps};
+ * primary (server + key) and/or Facebook RTMPS. Both use the same encoder pair.
+ * stream.stop {target?:"stream"|"facebook"}; omitted target stops both.
+ * Inspect outputs.stream and outputs.facebook separately, including partial failures.
  * replay.start {directory,seconds?:20,encoder?:id,bitrate?:kbps,audioBitrate?:kbps}; replay.save {}; replay.stop {}.
  * audioBitrate accepts 128,160,192,256,320; defaults stream128 / recording+replay160.
  * state.outputs.<kind>.settings reads actual encoder configuration using libobs:

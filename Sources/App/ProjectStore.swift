@@ -18,24 +18,29 @@ struct ProjectStore {
         guard let data = json.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data)) != nil else { throw StudioError.message("O projeto não contém JSON válido.") }
         if FileManager.default.fileExists(atPath: current.path) {
             let previous = try Data(contentsOf: current)
+            guard previous != data else { return }
             // Never replace a valid recovery copy with malformed current data.
             if (try? JSONSerialization.jsonObject(with: previous)) != nil { try previous.write(to: backup, options: .atomic) }
         }
         try data.write(to: current, options: .atomic)
     }
-    func load() throws -> (json: String, recovered: Bool)? {
+    func load(restore: (String) throws -> Void = { _ in }) throws -> (json: String, recovered: Bool)? {
+        var failure: Error?
         for (url, recovered) in [(current, false), (backup, true)] where FileManager.default.fileExists(atPath: url.path) {
-            if let data = try? Data(contentsOf: url), (try? JSONSerialization.jsonObject(with: data)) != nil,
-               let json = String(data: data, encoding: .utf8) { return (json, recovered) }
+            guard let data = try? Data(contentsOf: url), let value = try? JSONSerialization.jsonObject(with: data),
+                  let json = String(data: data, encoding: .utf8) else {
+                failure = failure ?? StudioError.message("Não foi possível abrir o projeto nem a cópia de recuperação. Os arquivos foram preservados.")
+                continue
+            }
+            // A credential violation must abort the whole restore, including fallback.
+            try validateNoInlineSecrets(value)
+            do {
+                try restore(json)
+                return (json, recovered)
+            } catch { failure = error }
         }
-        if FileManager.default.fileExists(atPath: current.path) { throw StudioError.message("Não foi possível abrir o projeto nem a cópia de recuperação. Os arquivos foram preservados.") }
+        if let failure { throw failure }
         return nil
-    }
-    func previous() throws -> String? {
-        guard FileManager.default.fileExists(atPath: backup.path) else { return nil }
-        let data = try Data(contentsOf: backup)
-        _ = try JSONSerialization.jsonObject(with: data)
-        return String(data: data, encoding: .utf8)
     }
     func preserveRejectedCurrent() throws {
         guard FileManager.default.fileExists(atPath: current.path) else { return }

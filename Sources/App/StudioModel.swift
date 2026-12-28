@@ -11,12 +11,9 @@ struct GuestRoomStreamLifecycle {
 
     mutating func stopRequested() { awaitingEnd = true }
 
-    mutating func ended(_ output: [String: Any]) -> Bool {
-        if output.flag("started") { awaitingEnd = true }
-        guard awaitingEnd,
-              !output.flag("busy"), !output.flag("active"),
-              !output.flag("starting"), !output.flag("stopping"),
-              !output.flag("reconnecting"), !output.flag("started") else { return false }
+    mutating func ended(_ output: [String: Any], facebook: [String: Any] = [:]) -> Bool {
+        if output.flag("started") || facebook.flag("started") { awaitingEnd = true }
+        guard awaitingEnd, OutputStatus(output).phase == .idle, OutputStatus(facebook).phase == .idle else { return false }
         awaitingEnd = false
         return true
     }
@@ -84,7 +81,7 @@ final class StudioModel: ObservableObject {
     private var redoStack: [String] = []
     private var starting = false
     private var reportedOutputFailures: [String: Int] = [:]
-    private var outputStartedAt: [String: Date] = [:]
+    private var streamStartedAt: Date?
     private var guestRoomStreamLifecycle = GuestRoomStreamLifecycle()
     var preserveFailedProject = false
     let projectDirectory: URL?
@@ -111,15 +108,20 @@ final class StudioModel: ObservableObject {
 
     var selected: [String: Any]? { items.first { $0.sceneItemID == selectedItem } }
     var selectedName: String { selected?.string("name") ?? "" }
-    var recording: Bool { state.flag("recording") || state.object("outputs").object("recording").flag("active") }
-    var streaming: Bool { state.flag("streaming") || state.object("outputs").object("stream").flag("active") }
-    var replaying: Bool { state.flag("replaying") || state.object("outputs").object("replay").flag("active") }
-    var active: Bool {
-        recording || streaming || replaying || ["recording", "stream", "replay"].contains {
-            let output = state.object("outputs").object($0)
-            return output.flag("starting") || output.flag("stopping") || output.flag("reconnecting") || output.flag("busy")
-        }
+    private(set) var primaryLabel = "RTMP"
+    private(set) var requestedPrimary = true
+    private(set) var requestedFacebook = false
+    private var endingPrimary = false
+    func outputStatus(_ key: String) -> OutputStatus {
+        OutputStatus(state.object("outputs").object(key))
     }
+    var recording: Bool { state.flag("recording") || outputStatus("recording").phase != .idle }
+    var primaryStreaming: Bool { outputStatus("stream").phase != .idle }
+    var facebookStreaming: Bool { outputStatus("facebook").phase != .idle }
+    var streaming: Bool { state.flag("streaming") || primaryStreaming || facebookStreaming }
+    var sendingVideo: Bool { outputStatus("stream").phase == .live || outputStatus("facebook").phase == .live }
+    var replaying: Bool { state.flag("replaying") || outputStatus("replay").phase != .idle }
+    var active: Bool { recording || streaming || replaying }
     var canvasWidth: Double { state.number("width", 1280) }
     var canvasHeight: Double { state.number("height", 720) }
     var selectedProfileName: String { profiles.first(where: { $0.id == selectedProfileID })?.name ?? "Meu estúdio" }
@@ -158,21 +160,19 @@ final class StudioModel: ObservableObject {
             profiles = index.profiles
             selectedProfileID = index.selectedID
             store = try ProjectStore(directory: directory)
-            if let saved = try store?.load() {
-                try validateNoInlineSecrets(jsonObject(saved.json))
-                if dante_engine_load(engine, saved.json) {
-                    if saved.recovered { try store?.preserveRejectedCurrent() }
-                    notice = saved.recovered ? "Projeto recuperado da cópia anterior" : "Projeto restaurado"
-                } else if let previous = try store?.previous() {
-                    try validateNoInlineSecrets(jsonObject(previous))
-                    guard dante_engine_load(engine, previous) else { throw StudioError.message(copied(dante_engine_last_error(engine))) }
-                    try store?.preserveRejectedCurrent()
-                    notice = "Projeto recuperado; arquivo inválido preservado"
-                } else { throw StudioError.message(copied(dante_engine_last_error(engine))) }
+            if let saved = try store?.load(restore: restoreProject) {
+                if saved.recovered { try store?.preserveRejectedCurrent() }
+                notice = saved.recovered ? "Projeto recuperado da cópia anterior" : "Projeto restaurado"
             } else if index.selectedID != "default" {
                 throw StudioError.message("O projeto deste perfil está ausente. Os demais perfis foram preservados.")
             }
         } catch { preserveFailedProject = true; self.error = error.localizedDescription }
+    }
+
+    private func restoreProject(_ json: String) throws {
+        guard let engine, dante_engine_load(engine, json) else {
+            throw StudioError.message(copied(dante_engine_last_error(engine)))
+        }
     }
 
     func refresh() {
@@ -183,25 +183,14 @@ final class StudioModel: ObservableObject {
         state = jsonObject(copied(dante_engine_state(engine)))
         browserTabAudio.prune(validSources: Set(scenes.flatMap { $0.array("items") }
             .filter { $0.string("type") == "dante_browser_tab_audio" }.map { $0.string("name") }))
-        let closeGuestRoom = guestRoomStreamLifecycle.ended(state.object("outputs").object("stream"))
+        let closeGuestRoom = guestRoomStreamLifecycle.ended(state.object("outputs").object("stream"), facebook: state.object("outputs").object("facebook"))
         if !pending.isEmpty {
             let resolved = scenes.contains { scene in scene.array("items").contains { item in
                 !item.flag("pendingPlacement") && pending.contains(scene.string("name") + ":" + String(item.sceneItemID))
             } }
             if resolved { scheduleSave() }
         }
-        for key in ["recording", "stream", "replay"] {
-            let output = state.object("outputs").object(key)
-            let code = Int(output.number("code"))
-            if output.flag("started"), outputStartedAt[key] == nil { outputStartedAt[key] = Date(); if key == "stream" { notice = "Ao vivo • transmissão iniciada" } }
-            if !output.flag("active") { if key == "stream", outputStartedAt[key] != nil { notice = "Transmissão encerrada" }; outputStartedAt[key] = nil }
-            if code != 0, reportedOutputFailures[key] != code {
-                reportedOutputFailures[key] = code
-                let label = ["recording": "Gravação", "stream": "Transmissão", "replay": "Replay"][key] ?? key
-                let message = output.string("error")
-                error = "\(label) interrompida (código \(code)). " + (message.isEmpty ? "Verifique disco, encoder e conexão nas configurações de saída." : message)
-            } else if code == 0 { reportedOutputFailures[key] = nil }
-        }
+        updateOutputStatus()
         let programScene = state.string("programScene")
         let programAudio = scenes.first(where: { $0.string("name") == programScene })?.array("items").filter { $0.flag("visible") && $0.flag("audio") } ?? []
         let programAudioIDs = Set(programAudio.map { $0.string("sourceUUID", $0.string("name")) })
@@ -213,11 +202,12 @@ final class StudioModel: ObservableObject {
             let onAir = microphoneOnAir(source, programAudioIDs: programAudioIDs)
             return MicrophoneSample(id: id, name: source.string("name"), enabled: liveSettings.document.microphoneAlerts && watchesMicrophone(source) && onAir && !source.flag("muted") && source.number("volume", 1) > 0 && Int(source.number("tracks", 1)) & 1 != 0 && Int(source.number("monitoring")) != 1, signalAge: source.number("signalAge", -1) >= 0 ? source.number("signalAge") : nil)
         }
-        let warnings = silenceWatch.update(samples, live: state.object("outputs").object("stream").flag("started"), now: ProcessInfo.processInfo.systemUptime)
+        let warnings = silenceWatch.update(samples, live: sendingVideo, now: ProcessInfo.processInfo.systemUptime)
         if warnings != microphoneWarnings { microphoneWarnings = warnings }
-        let streamOutput = state.object("outputs").object("stream")
-        if youtube.chat.sessionActive && !streaming && !streamOutput.flag("starting") && !streamOutput.flag("reconnecting") && !streamOutput.flag("busy") { youtube.chat.reset() }
-        youtube.chat.updateDemand(programVisible: streaming && ProgramChatVisibility.containsActiveChat(scenes: scenes), panelOpen: showingChat)
+        if !primaryStreaming && !endingPrimary && (youtube.trackingLive || youtube.chat.sessionActive) {
+            youtube.clearTracking()
+        }
+        youtube.chat.updateDemand(programVisible: primaryStreaming && ProgramChatVisibility.containsActiveChat(scenes: scenes), panelOpen: showingChat)
         chatRenderer.update(studio: self)
         if let id = selectedItem, !items.contains(where: { $0.sceneItemID == id }) { selectedItem = nil }
         if closeGuestRoom {
@@ -225,6 +215,25 @@ final class StudioModel: ObservableObject {
             notice = "Transmissão encerrada • convites revogados"
         }
     }
+    func updateOutputStatus() {
+        if sendingVideo, streamStartedAt == nil {
+            streamStartedAt = Date()
+            notice = requestedFacebook ? "Enviando vídeo • confira o Live Producer" : "Ao vivo • transmissão iniciada"
+        } else if !streaming, streamStartedAt != nil {
+            streamStartedAt = nil
+            notice = "Transmissão encerrada"
+        }
+        for (key, label) in [("recording", "Gravação"), ("stream", primaryLabel), ("facebook", "Facebook"), ("replay", "Replay")] {
+            let output = outputStatus(key)
+            guard output.code != 0 else { reportedOutputFailures[key] = nil; continue }
+            guard reportedOutputFailures[key] != output.code else { continue }
+            reportedOutputFailures[key] = output.code
+            let other = key == "stream" ? "facebook" : "stream"
+            let continuing = outputStatus(other).phase == .live ? " O outro destino continua recebendo o envio." : ""
+            error = "\(label) • envio interrompido (código \(output.code)). \(output.message)\(continuing)"
+        }
+    }
+
     func watchesMicrophone(_ source: [String: Any]) -> Bool {
         liveSettings.document.audioWatchOverrides[source.string("sourceUUID", source.string("name"))] ?? source.string("type").contains("coreaudio_input")
     }
@@ -239,19 +248,37 @@ final class StudioModel: ObservableObject {
     }
     func beginLive() {
         guard !active, !preparingLive, !updateInstalling, countdown.remaining == nil, pendingLive == nil, !showingLiveLibrary else { return }
-        if liveSettings.document.youtubeMode == true {
-            guard youtube.account != nil else { outputTab = "youtube"; showingOutput = true; return }
-            showingLiveLibrary = true
-        } else {
-            liveSettings.loadKey()
-            guard liveSettings.prepareStream() else { outputTab = "connection"; showingOutput = true; return }
+        do {
+            let document = liveSettings.document
+            if !document.usesYouTube && document.facebookMode != .only {
+                liveSettings.loadKey()
+                guard liveSettings.prepareStream() else { outputTab = "connection"; showingOutput = true; return }
+            }
+            let fb = try liveSettings.facebookConnection()
+            if document.usesYouTube {
+                guard youtube.account != nil else { outputTab = "youtube"; showingOutput = true; return }
+                showingLiveLibrary = true
+                return
+            }
+            guard liveSettings.prepareVideo() else { outputTab = "video"; showingOutput = true; return }
+            let only = fb?.mode == .only
             let title = liveSettings.manualDraft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            pendingLive = LiveLaunch(channel: liveSettings.selectedChannel?.name ?? "Conexão RTMP", title: title.isEmpty ? "Live configurada no serviço de destino" : title, thumbnailURL: liveSettings.manualCoverURL, server: liveSettings.document.server, key: liveSettings.key)
-        }
+            pendingLive = LiveLaunch(channel: only ? "Facebook Live" : (liveSettings.selectedChannel?.name ?? "Conexão RTMP"),
+                title: only ? "Live preparada no Facebook" : (title.isEmpty ? "Live configurada no serviço de destino" : title),
+                thumbnailURL: only ? nil : liveSettings.manualCoverURL,
+                server: only ? "" : document.server, key: only ? "" : liveSettings.key,
+                facebook: fb, confirmedVideo: liveSettings.video)
+        } catch { showFacebookSetup(error) }
+    }
+    private func showFacebookSetup(_ issue: Error) {
+        error = issue.localizedDescription
+        outputTab = "facebook"; showingOutput = true
     }
     func transmitSelectedFromSettings() {
         guard !active, !preparingLive, !updateInstalling, !youtube.busy, countdown.remaining == nil, pendingLive == nil else { return }
-        liveSettings.edit({ $0.youtubeMode = true }, immediate: true)
+        if !liveSettings.document.usesYouTube {
+            liveSettings.selectDestinations(youtube: true, facebook: nil)
+        }
         continueAfterLiveLibrary = true
         showingOutput = false
     }
@@ -263,17 +290,37 @@ final class StudioModel: ObservableObject {
     func liveLibraryDismissed() {
         guard continueAfterLiveLibrary else { return }
         continueAfterLiveLibrary = false
-        guard !active, !preparingLive, !updateInstalling, countdown.remaining == nil, liveSettings.document.youtubeMode == true else { return }
+        guard !active, !preparingLive, !updateInstalling, countdown.remaining == nil, liveSettings.document.usesYouTube else { return }
         guard liveSettings.prepareVideo() else { outputTab = "video"; showingOutput = true; return }
         preparingLive = true
         launchTask = Task { [weak self] in
             guard let self else { return }; defer { self.preparingLive = false }
-            do { self.pendingLive = try await self.youtube.confirmation(); try Task.checkCancellation() }
+            do {
+                let fb: FacebookConnection?
+                do { fb = try self.liveSettings.facebookConnection() }
+                catch { self.showFacebookSetup(error); return }
+                var launch = try await self.youtube.confirmation()
+                try Task.checkCancellation()
+                launch.facebook = fb
+                launch.confirmedVideo = self.liveSettings.video
+                self.pendingLive = launch
+            }
             catch { self.pendingLive = nil; self.youtube.message = error.localizedDescription; self.outputTab = "broadcast"; self.showingOutput = true }
         }
     }
+    private func matchesConfirmation(_ selection: LiveLaunch) -> Bool {
+        do {
+            let fb = try liveSettings.facebookConnection()
+            return selection.facebook == fb && selection.confirmedVideo == liveSettings.video &&
+                (selection.youtubeAccount != nil) == liveSettings.document.usesYouTube &&
+                (selection.youtubeAccount != nil || selection.facebookOnly ||
+                 (selection.server == liveSettings.document.server && selection.key == liveSettings.key))
+        } catch { return false }
+    }
     func confirmLive(_ selection: LiveLaunch) {
+        guard pendingLive?.id == selection.id else { return }
         pendingLive = nil
+        guard matchesConfirmation(selection) else { error = "Os destinos ou a qualidade mudaram. Confirme novamente."; return }
         guard !active, !preparingLive, !updateInstalling, liveSettings.prepareVideo() else { return }
         preparingLive = true
         let video = liveSettings.video
@@ -286,35 +333,59 @@ final class StudioModel: ObservableObject {
                 try Task.checkCancellation()
                 self.countdown.start { [weak self] in
                     guard let self, !self.active else { return }
-                    guard self.liveSettings.video == video else { self.error = "As configurações mudaram durante a preparação. Confirme a transmissão novamente."; return }
-                    if self.command("stream.start", ["server": launch.server, "key": launch.key, "encoder": video.encoder, "bitrate": video.bitrate, "audioBitrate": video.audioBitrate], undo: false) {
-                        self.notice = "Conectando ao servidor…"
-                        self.youtube.watchStarted(launch) { [weak self] in
-                            guard let self else { return false }
-                            let output = self.state.object("outputs").object("stream")
-                            return self.streaming || output.flag("starting") || output.flag("reconnecting")
+                    guard self.matchesConfirmation(selection) else { self.error = "A configuração mudou. Confirme a transmissão novamente."; return }
+                    self.primaryLabel = launch.youtubeAccount == nil ? "RTMP" : "YouTube"
+                    self.requestedPrimary = !launch.facebookOnly
+                    self.requestedFacebook = launch.facebook != nil
+                    self.reportedOutputFailures["stream"] = nil
+                    self.reportedOutputFailures["facebook"] = nil
+                    self.notice = "Conectando aos destinos…"
+                    if self.command("stream.start", launch.streamArguments(video: video), undo: false) {
+                        if self.primaryStreaming && launch.youtubeAccount != nil {
+                            self.youtube.watchStarted(launch) { [weak self] in self?.primaryStreaming == true }
                         }
-                    }
+                    } else { self.notice = "Falha ao iniciar o envio" }
                 }
             } catch { self.error = error.localizedDescription }
         }
     }
-    func endLive() {
+    func endLive(target: String? = nil) {
         let previousLifecycle = guestRoomStreamLifecycle
         guestRoomStreamLifecycle.stopRequested()
-        if command("stream.stop", undo: false) { youtube.endActive() }
-        else { guestRoomStreamLifecycle = previousLifecycle }
+        endingPrimary = target == nil || target == "stream"
+        defer { endingPrimary = false }
+        if command("stream.stop", target.map { ["target": $0] } ?? [:], undo: false) {
+            if endingPrimary && youtube.trackingLive { youtube.endActive() }
+            if streaming { notice = "Confira os destinos em Diagnóstico" }
+        } else { guestRoomStreamLifecycle = previousLifecycle }
+    }
+    func destinationStatus(_ key: String) -> String {
+        let output = outputStatus(key)
+        switch output.phase {
+        case .idle: return output.code == 0 ? "Parado" : "Falhou"
+        case .live where key == "facebook": return "Enviando"
+        case .live where key == "stream" && youtube.trackingLive: return youtube.remoteLive ? "Ao vivo" : "Aguardando YouTube"
+        case .live: return "Enviando"
+        default: return output.phase.rawValue
+        }
     }
     var streamStatus: String {
-        let output = state.object("outputs").object("stream")
-        if output.flag("stopping") { return "FINALIZANDO" }
-        if output.flag("reconnecting") { return "RECONECTANDO" }
-        if output.flag("started"), youtube.trackingLive, !youtube.remoteLive { return "ENVIANDO • AGUARDANDO YOUTUBE" }
-        if output.flag("started") { return "AO VIVO \(duration("stream"))" }
-        return "CONECTANDO"
+        if requestedFacebook && streaming {
+            var parts = ["Facebook • " + destinationStatus("facebook")]
+            if requestedPrimary { parts.insert(primaryLabel + " • " + destinationStatus("stream"), at: 0) }
+            return parts.joined(separator: "   |   ") + "   " + streamDuration
+        }
+        switch outputStatus("stream").phase {
+        case .stopping: return "FINALIZANDO"
+        case .reconnecting: return "RECONECTANDO"
+        case .live where youtube.trackingLive && !youtube.remoteLive: return "ENVIANDO • AGUARDANDO YOUTUBE"
+        case .live: return "AO VIVO \(streamDuration)"
+        case .starting: return "CONECTANDO"
+        case .idle: return "PARADA"
+        }
     }
-    func duration(_ key: String) -> String {
-        guard let start = outputStartedAt[key] else { return "00:00:00" }
+    private var streamDuration: String {
+        guard let start = streamStartedAt else { return "00:00:00" }
         let seconds = Int(Date().timeIntervalSince(start))
         return String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
     }
@@ -427,14 +498,13 @@ final class StudioModel: ObservableObject {
         let engine = try requireProfileSwitch()
         guard var index = profileIndex, let directory = index.directory(for: id) else { throw StudioError.message("Perfil não encontrado.") }
         let targetStore = try ProjectStore(directory: directory)
-        guard let saved = try targetStore.load() else { throw StudioError.message("Este perfil não contém um projeto salvo.") }
-        try validateNoInlineSecrets(jsonObject(saved.json))
         let previous = copied(dante_engine_save(engine))
-        guard dante_engine_load(engine, saved.json) else { throw StudioError.message(copied(dante_engine_last_error(engine))) }
+        guard let saved = try targetStore.load(restore: restoreProject) else { throw StudioError.message("Este perfil não contém um projeto salvo.") }
         do {
             if saved.recovered { try targetStore.preserveRejectedCurrent() }
             try index.select(id)
             finishProfileChange(index, store: targetStore)
+            if saved.recovered { notice = "Perfil recuperado da cópia anterior: \(index.selected.name)" }
         } catch {
             _ = dante_engine_load(engine, previous)
             refresh()
@@ -493,13 +563,18 @@ final class StudioModel: ObservableObject {
         alert.addButton(withTitle: "Confirmar"); alert.addButton(withTitle: "Cancelar")
         if alert.runModal() == .alertFirstButtonReturn { action() }
     }
-    func confirmEndLive() {
+    func confirmEndLive(target: String? = nil) {
         let alert = NSAlert()
-        alert.messageText = "Encerrar a live?"
+        let name = target == "facebook" ? "Facebook" : primaryLabel
+        alert.messageText = target != nil ? "Parar o envio para \(name)?" : (primaryStreaming && facebookStreaming ? "Encerrar os dois envios?" : "Encerrar a live?")
         alert.informativeText = "O Dante Live vai parar de enviar vídeo e áudio para esta transmissão. Suas cenas e configurações continuarão salvas."
+        if target != nil && primaryStreaming && facebookStreaming {
+            alert.informativeText = "O outro destino continuará recebendo vídeo e áudio."
+        }
+        if facebookStreaming && target != "stream" { alert.informativeText += " Confira o encerramento no Facebook Live Producer." }
         alert.addButton(withTitle: "Continuar ao vivo")
-        alert.addButton(withTitle: "Encerrar live")
-        if alert.runModal() == .alertSecondButtonReturn { endLive() }
+        alert.addButton(withTitle: target == nil ? "Encerrar live" : "Parar envio")
+        if alert.runModal() == .alertSecondButtonReturn { endLive(target: target) }
     }
     func removeSelected() {
         guard let selectedItem else { return }

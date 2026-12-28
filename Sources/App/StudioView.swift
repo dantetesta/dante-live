@@ -49,7 +49,7 @@ struct StudioView: View {
             topBar(layout)
             CountdownBanner(countdown: model.countdown)
             YouTubeStatusBanner(youtube: model.youtube)
-            if model.streaming { LiveShareBanner(youtube: model.youtube) }
+            if model.primaryStreaming { LiveShareBanner(youtube: model.youtube) }
             if let message = model.pendingUpdateMessage { Label(message, systemImage: "arrow.down.circle.fill").font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color.orange.opacity(0.15)) }
             if !model.microphoneWarnings.isEmpty {
                 HStack(spacing: 12) {
@@ -302,7 +302,11 @@ struct StudioView: View {
             Circle().fill(model.engine == nil ? Color.red : Color.green).frame(width: 6, height: 6)
             Text(model.notice).lineLimit(1)
             Spacer()
-            if model.streaming { Label(model.streamStatus, systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red).monospacedDigit() }
+            if model.streaming {
+                Button { model.outputTab = "status"; model.showingOutput = true } label: {
+                    Label(model.streamStatus, systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red).monospacedDigit()
+                }.buttonStyle(.plain).layoutPriority(1).help("Ver estado e controlar cada destino")
+            }
             Text(String(format: "%.1f FPS", model.state.object("stats").number("activeFPS"))).monospacedDigit()
             Text("\(Int(model.state.object("stats").number("renderSkipped"))) quadros perdidos").monospacedDigit()
             Text(model.state.string("backend", "libobs")).lineLimit(1).layoutPriority(-1)

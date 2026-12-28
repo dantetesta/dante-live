@@ -163,6 +163,12 @@ var appVersion: String { "test" }
         precondition(mcpItems[0]["settings"] == nil && !mcpItems[0].string("sourceUUID").isEmpty)
         let reused = try AgentTools.execute("source_reuse", arguments: ["scene": mcpScene, "name": "A"], model: model)
         precondition((reused["id"] as? Int64 ?? 0) > 0)
+        let second = try AgentTools.execute("source_reuse", arguments: ["scene": mcpScene, "name": "A"], model: model)
+        precondition(second.sceneItemID != reused.sceneItemID, "source_reuse returned the original item ID")
+        _ = try AgentTools.execute("item_transform", arguments: ["scene": mcpScene, "id": second.sceneItemID, "x": 317], model: model)
+        let copies = try AgentTools.execute("scene_items", arguments: ["scene": mcpScene], model: model).array("items").filter { $0.string("name") == "A" }
+        precondition(copies.count == 2 && copies[0].string("sourceUUID") == copies[1].string("sourceUUID"))
+        precondition(copies[0].number("x") != 317 && copies[1].number("x") == 317)
         _ = try AgentTools.execute("item_order", arguments: ["scene": mcpScene, "id": mcpID, "index": 0], model: model)
         let savedState = model.state
         model.state["streaming"] = true
@@ -212,6 +218,7 @@ var appVersion: String { "test" }
         precondition(reopened.selectedID == interviewsID && reopened.selected.name == "Conversas")
         precondition(model.undoCount == 0 && model.redoCount == 0)
         try checkAgentEditor(model)
+        try checkProfileRecovery(model, directory: directory)
         print("PASS: production profiles isolate scene collections, persist last selection and rename, clear cross-profile history")
         model.shutdown()
         print("PASS: actual engine reorder, one-step undo/redo, stable selection, stale/invalid order rejection, save/load and source-bound edits; no physical devices or public output")
@@ -301,6 +308,34 @@ var appVersion: String { "test" }
 }
 
 private extension EditorInteractionTests {
+    @MainActor static func checkProfileRecovery(_ model: StudioModel, directory: URL) throws {
+        let original = model.selectedProfileID
+        try model.createProfileForEditing(name: "Recuperação", copyCurrent: false)
+        let target = model.selectedProfileID
+        precondition(model.command("scene.create", ["name": "Cena recuperável"]))
+        try model.selectProfileForEditing(original)
+        let index = try ProductionProfiles(directory: directory)
+        let store = try ProjectStore(directory: index.directory(for: target)!)
+        let valid = try Data(contentsOf: store.current)
+        let rejected = Data(#"{"sources":[]}"#.utf8)
+        try rejected.write(to: store.current, options: .atomic)
+        try rejected.write(to: store.backup, options: .atomic)
+        do {
+            try model.selectProfileForEditing(target)
+            preconditionFailure("Two invalid projects must not change the active profile")
+        } catch { precondition(model.selectedProfileID == original) }
+        try valid.write(to: store.backup, options: .atomic)
+        _ = try AgentTools.execute("profile_select", arguments: ["profileID": target], model: model)
+        precondition(model.selectedProfileID == target && model.scenes.contains { $0.entryName == "Cena recuperável" })
+        let files = try FileManager.default.contentsOfDirectory(at: store.directory, includingPropertiesForKeys: nil)
+        let preserved = try files.filter { $0.lastPathComponent.hasPrefix("studio.rejected-") }.map { try Data(contentsOf: $0) }
+        precondition(preserved == [rejected])
+        try model.selectProfileForEditing(original)
+        let backup = try Data(contentsOf: store.backup)
+        precondition(backup == valid)
+        print("PASS: profile switch recovers an engine-rejected project and preserves both files")
+    }
+
     @MainActor static func checkAgentEditor(_ model: StudioModel) throws {
         @discardableResult func call(_ tool: String, _ args: [String:Any] = [:]) throws -> [String:Any] {
             try AgentTools.execute(tool, arguments: args, model: model)

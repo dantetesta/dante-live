@@ -87,7 +87,7 @@ struct dante_engine {
     obs_source_t *transition = nullptr;
     std::mutex previewLock;
     std::map<obs_source_t *, std::unique_ptr<Meter>> meters;
-    Output recording, streaming, replay;
+    Output recording, streaming, facebook, replay;
     NSMutableArray *modules = [NSMutableArray array];
 };
 static bool fail(dante_engine *e, const char *message) { if(e) e->error = message; return false; }
@@ -259,7 +259,7 @@ static void releaseOutput(Output &o) {
     o.started = false;o.starting=false; o.stopping = false;
 }
 static bool active(dante_engine *e) {
-    return busy(e->recording)||busy(e->streaming)||busy(e->replay);
+    return busy(e->recording)||busy(e->streaming)||busy(e->facebook)||busy(e->replay);
 }
 static NSString *defaultEncoder() {
     const char *id = nullptr;
@@ -268,10 +268,10 @@ static NSString *defaultEncoder() {
             hardwareEncoder(id)) return S(id);
     return @"obs_x264";
 }
-static bool startOutput(dante_engine *e, Output &o, NSString *kind, NSDictionary *a) {
+static bool prepareOutput(dante_engine *e, Output &o, NSString *kind, NSDictionary *a, Output *shared = nullptr) {
     if (busy(o)) return fail(e,"A saída já está ativa ou conectando.");
     releaseOutput(o); o.stopCode = 0;o.cancelRequested=false;
-    bool stream = [kind isEqual:@"stream"], replay = [kind isEqual:@"replay"];
+    bool stream = [kind isEqual:@"stream"] || [kind isEqual:@"facebook"], replay = [kind isEqual:@"replay"];
     NSString *encoder = [a[@"encoder"] isKindOfClass:NSString.class] && [a[@"encoder"] length] ? a[@"encoder"] : defaultEncoder();
     const char *codec = obs_get_encoder_codec(encoder.UTF8String);
     if (!codec || strcmp(codec,"h264")) return fail(e,"Escolha um encoder H.264 disponível para esta saída.");
@@ -290,25 +290,34 @@ static bool startOutput(dante_engine *e, Output &o, NSString *kind, NSDictionary
             return fail(e,"Escolha um caminho absoluto com extensão .mkv.");
         if ([[NSFileManager defaultManager] fileExistsAtPath:path]) return fail(e,"O arquivo já existe. Escolha outro nome para preservar a gravação.");
     }
-    obs_data_t *video = obs_encoder_defaults(encoder.UTF8String);
-    if (!video) video = obs_data_create();
-    obs_data_set_int(video,"bitrate",bitrate); obs_data_set_string(video,"rate_control","CBR");
-    obs_data_set_int(video,"keyint_sec",2); obs_data_set_string(video,"profile","high");
-    if(stream){
-        // Avoid frame-reordering/lookahead queues in the interactive live path.
-        if([encoder containsString:@"videotoolbox"])obs_data_set_bool(video,"bframes",false);
-        if([encoder isEqualToString:@"obs_x264"])obs_data_set_string(video,"tune","zerolatency");
+    if (shared) {
+        // Each output owns its references. Disconnecting either RTMP service must
+        // not tear down the encoder callbacks still used by the other service.
+        o.encoderName = shared->encoderName;
+        o.video = obs_encoder_get_ref(shared->video);
+        o.audio = obs_encoder_get_ref(shared->audio);
+        if (!o.video || !o.audio) { releaseOutput(o); return fail(e,"Falha ao compartilhar os encoders."); }
+    } else {
+        obs_data_t *video = obs_encoder_defaults(encoder.UTF8String);
+        if (!video) video = obs_data_create();
+        obs_data_set_int(video,"bitrate",bitrate); obs_data_set_string(video,"rate_control","CBR");
+        obs_data_set_int(video,"keyint_sec",2); obs_data_set_string(video,"profile","high");
+        if(stream){
+            // Avoid frame-reordering/lookahead queues in the interactive live path.
+            if([encoder containsString:@"videotoolbox"])obs_data_set_bool(video,"bframes",false);
+            if([encoder isEqualToString:@"obs_x264"])obs_data_set_string(video,"tune","zerolatency");
+        }
+        o.encoderName=std::string("Dante ")+kind.UTF8String+" video";
+        {std::lock_guard<std::mutex> lock(hardwareLogMutex);hardwareSessions.erase(o.encoderName);}
+        o.video = obs_video_encoder_create(encoder.UTF8String,o.encoderName.c_str(),video,nullptr);
+        obs_data_release(video);
+        obs_data_t *audio = settings(@{@"bitrate":@(audioBitrate)});
+        const char *aac = obs_get_encoder_codec("CoreAudio_AAC") ? "CoreAudio_AAC" : "ffmpeg_aac";
+        o.audio = obs_audio_encoder_create(aac, (std::string("Dante ")+kind.UTF8String+" audio").c_str(),audio,0,nullptr);
+        obs_data_release(audio);
+        if (!o.video || !o.audio) { releaseOutput(o); return fail(e,"Não foi possível criar os encoders de áudio e vídeo."); }
+        obs_encoder_set_video(o.video,obs_get_video()); obs_encoder_set_audio(o.audio,obs_get_audio());
     }
-    o.encoderName=std::string("Dante ")+kind.UTF8String+" video";
-    {std::lock_guard<std::mutex> lock(hardwareLogMutex);hardwareSessions.erase(o.encoderName);}
-    o.video = obs_video_encoder_create(encoder.UTF8String,o.encoderName.c_str(),video,nullptr);
-    obs_data_release(video);
-    obs_data_t *audio = settings(@{@"bitrate":@(audioBitrate)});
-    const char *aac = obs_get_encoder_codec("CoreAudio_AAC") ? "CoreAudio_AAC" : "ffmpeg_aac";
-    o.audio = obs_audio_encoder_create(aac, (std::string("Dante ")+kind.UTF8String+" audio").c_str(),audio,0,nullptr);
-    obs_data_release(audio);
-    if (!o.video || !o.audio) { releaseOutput(o); return fail(e,"Não foi possível criar os encoders de áudio e vídeo."); }
-    obs_encoder_set_video(o.video,obs_get_video()); obs_encoder_set_audio(o.audio,obs_get_audio());
     NSMutableDictionary *outputSettings = [NSMutableDictionary dictionary];
     if (!stream && !replay) outputSettings[@"path"] = a[@"path"];
     if (replay) {
@@ -329,7 +338,7 @@ static bool startOutput(dante_engine *e, Output &o, NSString *kind, NSDictionary
     obs_output_set_video_encoder(o.output,o.video); obs_output_set_audio_encoder(o.output,o.audio,0);
     if (stream) {
         obs_data_t *service = settings(@{@"server":a[@"server"],@"key":a[@"key"] ?: @""});
-        o.service = obs_service_create("rtmp_custom","Dante RTMP",service,nullptr); obs_data_release(service);
+        o.service = obs_service_create("rtmp_custom",&o == &e->facebook ? "Dante Facebook" : "Dante RTMP",service,nullptr); obs_data_release(service);
         if (!o.service) { releaseOutput(o); return fail(e,"Serviço RTMP indisponível."); }
         obs_output_set_service(o.output,o.service); obs_output_set_reconnect_settings(o.output,20,2);
         obs_output_set_reconnect_callback(o.output,reconnectAllowed,&o);
@@ -337,13 +346,84 @@ static bool startOutput(dante_engine *e, Output &o, NSString *kind, NSDictionary
     o.encoder = encoder.UTF8String;
     auto *signals = obs_output_get_signal_handler(o.output);
     signal_handler_connect(signals,"start",outputStart,&o); signal_handler_connect(signals,"stop",outputStop,&o);
+    return true;
+}
+static bool startPrepared(dante_engine *e, Output &o) {
+    bool stream = o.service != nullptr;
     o.starting=true;
     if (!obs_output_start(o.output)) {
         const char *error = obs_output_get_last_error(o.output);
         // Streaming errors may contain an authenticated URL; never echo that payload.
         e->error = stream ? "Não foi possível iniciar a transmissão. Verifique o servidor, a chave e a rede." :
             (error && *error ? error : "Não foi possível iniciar a saída. Verifique encoder, permissões e pasta.");
-        releaseOutput(o); return false;
+        releaseOutput(o);
+        o.stopCode = OBS_OUTPUT_ERROR;
+        return false;
+    }
+    return true;
+}
+
+static bool startOutput(dante_engine *e, Output &o, NSString *kind, NSDictionary *a) {
+    return prepareOutput(e,o,kind,a) && startPrepared(e,o);
+}
+
+static bool startStreams(dante_engine *e, NSDictionary *a) {
+    if (busy(e->streaming) || busy(e->facebook)) return fail(e,"Já existe uma transmissão em andamento.");
+    NSDictionary *fb = a[@"facebook"];
+    bool primary = a[@"server"] != nil;
+    if (!primary && !fb) return fail(e,"Selecione um destino.");
+    if (primary && (![a[@"key"] isKindOfClass:NSString.class] || ![a[@"key"] length]))
+        return fail(e,"Informe a chave da transmissão.");
+    NSMutableDictionary *secondary = nil;
+    if (fb) {
+        if (![fb isKindOfClass:NSDictionary.class] || ![fb[@"server"] isKindOfClass:NSString.class] ||
+            ![fb[@"key"] isKindOfClass:NSString.class] || ![fb[@"key"] length])
+            return fail(e,"Conexão do Facebook incompleta.");
+        NSURLComponents *url = [NSURLComponents componentsWithString:fb[@"server"]];
+        NSString *host = url.host.lowercaseString;
+        bool secure = [url.scheme isEqual:@"rtmps"] && [host hasSuffix:@".facebook.com"] &&
+            (!url.port || url.port.intValue == 443) && !url.user && !url.password && !url.query && !url.fragment &&
+            ([url.path isEqual:@"/rtmp/"] || [url.path isEqual:@"/rtmp"]);
+#ifdef DANTE_TEST_LOOPBACK
+        secure = secure || ([url.scheme isEqual:@"rtmp"] && [host isEqual:@"127.0.0.1"]);
+#endif
+        if (!secure) return fail(e,"Confira o servidor RTMPS do Facebook.");
+        if (primary && [fb[@"key"] isEqual:a[@"key"]]) return fail(e,"Use chaves diferentes para cada destino.");
+        secondary = [a mutableCopy];
+        secondary[@"server"] = fb[@"server"];
+        secondary[@"key"] = fb[@"key"];
+    }
+    // Finish the local setup of both destinations before either sends data.
+    releaseOutput(e->facebook); e->facebook.stopCode = 0;
+    releaseOutput(e->streaming); e->streaming.stopCode = 0;
+    if (primary && !prepareOutput(e,e->streaming,@"stream",a)) return false;
+    if (fb && !prepareOutput(e,e->facebook,@"facebook",secondary,primary ? &e->streaming : nullptr)) {
+        releaseOutput(e->streaming);
+        return false;
+    }
+    bool sentPrimary = primary && startPrepared(e,e->streaming);
+    bool sentFacebook = fb && startPrepared(e,e->facebook);
+    // A per-destination failure is reported by outputState even on partial success.
+    return sentPrimary || sentFacebook;
+}
+
+static bool stopOutput(Output *output) {
+    output->cancelRequested=true;
+    if(output->output && busy(*output) && !output->stopWorkerRunning) {
+        if(output->stopWorker.joinable())output->stopWorker.join();
+        output->stopping=true;output->stopWorkerRunning=true;
+        auto *retained=obs_output_get_ref(output->output);
+        bool force=output->starting || obs_output_reconnecting(retained);
+        output->stopWorker=std::thread([output,retained,force]{
+            // Patched RTMP backend joins its connector exactly once. The
+            // join/socket timeout must not block the application's owner.
+            if(force)obs_output_force_stop(retained);else obs_output_stop(retained);
+            // A failure callback can race the owner's stop request before
+            // obs_output_stop sees an active output. In that case no later
+            // stop signal is required; clear only the already-idle state.
+            if(!obs_output_active(retained) && !output->starting && !output->started)output->stopping=false;
+            obs_output_release(retained);output->stopWorkerRunning=false;
+        });
     }
     return true;
 }
@@ -416,7 +496,7 @@ dante_engine_t *dante_engine_create_with_config(const char *bundlePath,uint32_t 
 }
 void dante_engine_destroy(dante_engine_t *e) {
     if (!e) return;
-    releaseOutput(e->recording); releaseOutput(e->streaming); releaseOutput(e->replay);
+    releaseOutput(e->recording); releaseOutput(e->facebook); releaseOutput(e->streaming); releaseOutput(e->replay);
     clearMeters(e); obs_set_output_source(0,nullptr); obs_transition_clear(e->transition);
     if(e->programSnapshot)obs_scene_release(e->programSnapshot);
     if(e->selected)obs_source_dec_showing(obs_scene_get_source(e->selected));
@@ -606,12 +686,12 @@ const char *dante_engine_state(dante_engine_t *e) {
     for(auto *scene:e->scenes) { ItemContext ctx={e,[NSMutableArray array]};obs_scene_enum_items(scene,itemState,&ctx);
         [scenes addObject:@{@"name":S(obs_source_get_name(obs_scene_get_source(scene))),@"items":ctx.items}]; }
     if(e->programSnapshot)obs_scene_enum_items(e->programSnapshot,resolvePublishedPlacement,e);
-    NSDictionary *rec=outputState(e->recording),*stream=outputState(e->streaming,true),*replay=outputState(e->replay);
+    NSDictionary *rec=outputState(e->recording),*stream=outputState(e->streaming,true),*facebook=outputState(e->facebook,true),*replay=outputState(e->replay);
     e->scratch=J(@{@"scenes":scenes,@"selectedScene":e->selected ? S(obs_source_get_name(obs_scene_get_source(e->selected))) : @"",
         @"programScene":e->program ? S(obs_source_get_name(obs_scene_get_source(e->program))) : @"",
         @"width":@(e->width),@"height":@(e->height),@"fps":@(e->fps),@"backend":S(e->backend.c_str()),@"error":S(e->error.c_str()),
-        @"recording":rec[@"busy"],@"streaming":stream[@"busy"],@"replaying":replay[@"busy"],
-        @"outputs":@{@"recording":rec,@"stream":stream,@"replay":replay},
+        @"recording":rec[@"busy"],@"streaming":@([stream[@"busy"] boolValue] || [facebook[@"busy"] boolValue]),@"replaying":replay[@"busy"],
+        @"outputs":@{@"recording":rec,@"stream":stream,@"facebook":facebook,@"replay":replay},
         @"stats":@{@"activeFPS":@(obs_get_active_fps()),@"renderMS":@(obs_get_average_frame_time_ns()/1000000.0),
             @"renderedFrames":@(obs_get_total_frames()),@"renderSkipped":@(obs_get_lagged_frames())}});
     return e->scratch.c_str();
@@ -621,7 +701,7 @@ static bool configureVideo(dante_engine *e,uint32_t width,uint32_t height,uint32
     if(active(e))return fail(e,"Pare todas as saídas antes de alterar o vídeo.");
     if(width<16||height<16||width>8192||height>8192||width%2||height%2||fps<1||fps>120)return fail(e,"Vídeo inválido: dimensões pares entre 16 e 8192, FPS entre 1 e 120.");
     if(width==e->width && height==e->height && fps==e->fps)return true;
-    releaseOutput(e->recording);releaseOutput(e->streaming);releaseOutput(e->replay);
+    releaseOutput(e->recording);releaseOutput(e->facebook); releaseOutput(e->streaming);releaseOutput(e->replay);
     obs_video_info old={};if(!obs_get_video_info(&old))return fail(e,"Configuração de vídeo não disponível.");
     old.graphics_module=e->backendPath.c_str();obs_video_info next=old;
     next.base_width=next.output_width=width;next.base_height=next.output_height=height;next.fps_num=fps;next.fps_den=1;
@@ -797,29 +877,18 @@ bool dante_engine_command(dante_engine_t *e,const char *operation,const char *js
         obs_source_release(source);return result;
     }
     if([op isEqual:@"recording.start"])return startOutput(e,e->recording,@"recording",a);
-    if([op isEqual:@"stream.start"])return startOutput(e,e->streaming,@"stream",a);
-    if([op isEqual:@"replay.start"])return startOutput(e,e->replay,@"replay",a);
-    Output *output=[op isEqual:@"recording.stop"] ? &e->recording : [op isEqual:@"stream.stop"] ? &e->streaming : [op isEqual:@"replay.stop"] ? &e->replay : nullptr;
-    if(output) {
-        output->cancelRequested=true;
-        if(output->output && busy(*output) && !output->stopWorkerRunning) {
-            if(output->stopWorker.joinable())output->stopWorker.join();
-            output->stopping=true;output->stopWorkerRunning=true;
-            auto *retained=obs_output_get_ref(output->output);
-            bool force=output->starting || obs_output_reconnecting(retained);
-            output->stopWorker=std::thread([output,retained,force]{
-                // Patched RTMP backend joins its connector exactly once. The
-                // join/socket timeout must not block the application's owner.
-                if(force)obs_output_force_stop(retained);else obs_output_stop(retained);
-                // A failure callback can race the owner's stop request before
-                // obs_output_stop sees an active output. In that case no later
-                // stop signal is required; clear only the already-idle state.
-                if(!obs_output_active(retained) && !output->starting && !output->started)output->stopping=false;
-                obs_output_release(retained);output->stopWorkerRunning=false;
-            });
-        }
+    if([op isEqual:@"stream.start"])return startStreams(e,a);
+    if([op isEqual:@"stream.stop"]) {
+        NSString *target = a[@"target"];
+        if (target && ![target isEqual:@"stream"] && ![target isEqual:@"facebook"])
+            return fail(e,"Destino de transmissão inválido.");
+        if (!target || [target isEqual:@"stream"]) stopOutput(&e->streaming);
+        if (!target || [target isEqual:@"facebook"]) stopOutput(&e->facebook);
         return true;
     }
+    if([op isEqual:@"replay.start"])return startOutput(e,e->replay,@"replay",a);
+    Output *output=[op isEqual:@"recording.stop"] ? &e->recording : [op isEqual:@"replay.stop"] ? &e->replay : nullptr;
+    if(output) return stopOutput(output);
     if([op isEqual:@"replay.save"]) {
         if(!e->replay.output || !obs_output_active(e->replay.output))return fail(e,"O replay não está ativo.");
         calldata_t cd;calldata_init(&cd);bool result=proc_handler_call(obs_output_get_proc_handler(e->replay.output),"save",&cd);calldata_free(&cd);return result;
@@ -899,6 +968,8 @@ bool dante_engine_load(dante_engine_t *e,const char *json) {
     if([order isKindOfClass:NSArray.class])std::stable_sort(e->scenes.begin(),e->scenes.end(),[order](obs_scene_t *a,obs_scene_t *b){return [order indexOfObject:S(obs_source_get_name(obs_scene_get_source(a)))] < [order indexOfObject:S(obs_source_get_name(obs_scene_get_source(b)))];});
     auto *selected=findScene(e,root[@"selectedScene"] ?: root[@"current_scene"]);if(!selected)selected=e->scenes.front();
     auto *program=findScene(e,root[@"programScene"]);if(!program)program=selected;
+    // With one canvas, edit the restored program instead of the unseen staged preview.
+    if(!e->studioMode)selected=program;
     {std::lock_guard<std::mutex> lock(e->previewLock);e->selected=selected;e->program=program;}
     obs_source_inc_showing(obs_scene_get_source(e->selected));
     if(!publishScene(e,e->program,0))return false;

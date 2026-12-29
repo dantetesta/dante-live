@@ -1,5 +1,7 @@
 ## 0.1.43 (44) • dois modos para Facebook Live • 28/12/2026
 
+[Pré-release experimental 0.1.43](https://github.com/dantetesta/dante-live/releases/tag/v0.1.43) publicada em 28/12/2026. A tag aponta para `59891bf` e o catálogo assinado para o build 44 foi publicado no commit `cb1c5cf`. O app e o DMG foram assinados com Developer ID, notarizados pela Apple e aceitos pelo Gatekeeper. Os downloads públicos do DMG e do ZIP de fontes coincidiram com as cópias locais e com o SHA-256 publicado. O catálogo público e o DMG baixado passaram na verificação de assinatura do Sparkle. A instalação pelo atualizador não foi exercitada.
+
 O [guia do Facebook](FACEBOOK.md) descreve a preparação. A atualização mantém o modo RTMPS manual e a chave existente. A opção de API para Páginas usa o login de desktop da Meta com ID de aplicativo configurável ou a validação de um token de Página. O pacote não inclui um ID de produção ou credenciais. A autorização depende da configuração do aplicativo na Meta.
 
 O pedido de agendamento é separado do início do envio. A confirmação de uma transmissão imediata antecede a contagem e a solicitação de uma URL segura. O arquivo local registra a criação pendente antes do pedido à Meta. Se a resposta se perder, o operador precisa reconciliar a seleção na lista ou no Live Producer. O Acesso às Chaves é opcional e exclusivo para a credencial da Página selecionada. O contrato MCP manteve as 38 ferramentas e a edição fica bloqueada durante o login e as operações da Meta.

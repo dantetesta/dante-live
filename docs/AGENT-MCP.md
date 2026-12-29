@@ -1,5 +1,9 @@
 # Dante Live por MCP local
 
+## Facebook por API na 0.1.43
+
+O catálogo mantém as 38 ferramentas e os mesmos esquemas. A autenticação da Página e as operações da Meta em andamento também bloqueiam a edição via `canSwitchProfile`. O MCP não oferece login, agendamento, seleção de Página, upload de imagem, início ou encerramento. As respostas não expõem o perfil da Meta, tokens, senhas, a URL de ingestão ou a chave. O teste `Tests/FacebookLiveTests.swift` cobre a trava de edição durante o login.
+
 ## Transmissão simultânea na 0.1.42
 
 O contrato mantém as 38 ferramentas. Em `studio_overview`, `live` considera qualquer saída ocupada, inclusive Facebook sozinho ou em reconexão. `canEdit` continua falso na preparação e até a última saída encerrar, além dos demais bloqueios do estúdio. Destinos, servidores, chaves e botões de iniciar ou parar uma live permanecem exclusivos do aplicativo. Os testes de estado em `Tests/LiveSettingsTests.swift` verificam a leitura filtrada e o bloqueio de edição.

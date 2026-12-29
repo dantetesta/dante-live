@@ -46,6 +46,7 @@ enum FacebookMode: String, Codable { case only, additional }
 
 struct FacebookSettings: Codable {
     static let defaultServer = "rtmps://live-api-s.facebook.com:443/rtmp/"
+    var viaAPI: Bool?
     var server = defaultServer
     var keyAccount = "facebook-\(UUID().uuidString)"
     var remember = false
@@ -65,6 +66,7 @@ struct FacebookConnection: Equatable {
     let server: String
     let key: String
     let mode: FacebookMode
+    var plan: FacebookPlan?
 }
 
 extension LiveVideoSettings {
@@ -162,6 +164,7 @@ struct LiveKeyVault {
     private weak var model: StudioModel?
     private let store: LiveSettingsStore
     private let vault: LiveKeyVault
+    let meta: FacebookLiveModel
     private let queue = PropertyEditQueue()
     @Published private(set) var facebookKey = ""
     private var loadedFacebookKey = false
@@ -170,10 +173,11 @@ struct LiveKeyVault {
     private var readOnly = false
     private var loadedKey = false
 
-    init(model: StudioModel, store: LiveSettingsStore? = nil, vault: LiveKeyVault = .system) {
+    init(model: StudioModel, store: LiveSettingsStore? = nil, vault: LiveKeyVault = .system, facebookAPI: FacebookAPI = FacebookAPI()) {
         self.model = model; self.vault = vault
         let directory = model.projectDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Dante Live")
         self.store = store ?? LiveSettingsStore(url: directory.appendingPathComponent("live-settings.json"))
+        meta = FacebookLiveModel(directory: self.store.url.deletingLastPathComponent(), vault: vault, api: facebookAPI)
         var initial = LiveSettingsDocument()
         initial.video = LiveVideoSettings(width: Int(model.canvasWidth), height: Int(model.canvasHeight), fps: Int(model.state.number("fps", 30)), bitrate: model.outputConfiguration.bitrate, audioBitrate: model.outputConfiguration.audioBitrate, encoder: model.outputConfiguration.encoder)
         initial.uploadMbps = model.outputConfiguration.uploadMbps ?? 0
@@ -186,6 +190,15 @@ struct LiveKeyVault {
     var pendingVideo: Bool {
         guard let model else { return false }
         return Int(model.canvasWidth) != video.width || Int(model.canvasHeight) != video.height || Int(model.state.number("fps")) != video.fps
+    }
+    var usesFacebookAPI: Bool { document.facebook?.viaAPI == true }
+    func useFacebookAPI(_ enabled: Bool) {
+        guard model?.updateCheckBlocked == false, model?.updateInstalling == false else { return }
+        edit({ value in
+            if value.facebook == nil { value.facebook = FacebookSettings() }
+            value.facebook?.viaAPI = enabled
+        }, immediate: true)
+        if !enabled { loadFacebookKey() }
     }
     var facebookServer: String { document.facebook?.server ?? FacebookSettings.defaultServer }
     func selectDestinations(youtube: Bool, facebook: FacebookMode?) {
@@ -203,7 +216,7 @@ struct LiveKeyVault {
         }
     }
     func loadFacebookKey() {
-        guard !loadedFacebookKey, let fb = document.facebook, fb.remember else { return }
+        guard !usesFacebookAPI, !loadedFacebookKey, let fb = document.facebook, fb.remember else { return }
         do { facebookKey = try vault.read(fb.keyAccount); loadedFacebookKey = true }
         catch { problem = "Não foi possível acessar a chave do Facebook. Tente novamente ou digite a chave." }
     }
@@ -224,6 +237,7 @@ struct LiveKeyVault {
     }
     func facebookConnection() throws -> FacebookConnection? {
         guard let mode = document.facebookMode else { return nil }
+        if usesFacebookAPI { return try meta.confirmation(mode: mode) }
         loadFacebookKey()
         guard let fb = document.facebook, !facebookKey.isEmpty, facebookKey.utf8.count <= 4096,
               !facebookKey.contains("://"), facebookKey.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {

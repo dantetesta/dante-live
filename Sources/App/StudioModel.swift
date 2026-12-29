@@ -68,7 +68,7 @@ final class StudioModel: ObservableObject {
     @Published var pendingUpdateMessage: String?
     // An open guest room must postpone installation, but it does not prevent
     // checking whether an update exists after the stream has ended.
-    var updateCheckBlocked: Bool { active || preparingLive || countdown.remaining != nil || pendingLive != nil || showingLiveLibrary || continueAfterLiveLibrary || youtube.busy }
+    var updateCheckBlocked: Bool { active || preparingLive || countdown.remaining != nil || pendingLive != nil || showingLiveLibrary || continueAfterLiveLibrary || youtube.busy || liveSettings.meta.working }
     var liveOperationInProgress: Bool { guests.inUse || updateCheckBlocked }
     private var launchTask: Task<Void, Never>?
     var engine: OpaquePointer?
@@ -247,7 +247,7 @@ final class StudioModel: ObservableObject {
         refresh()
     }
     func beginLive() {
-        guard !active, !preparingLive, !updateInstalling, countdown.remaining == nil, pendingLive == nil, !showingLiveLibrary else { return }
+        guard !updateCheckBlocked, !updateInstalling else { return }
         do {
             let document = liveSettings.document
             if !document.usesYouTube && document.facebookMode != .only {
@@ -263,8 +263,8 @@ final class StudioModel: ObservableObject {
             guard liveSettings.prepareVideo() else { outputTab = "video"; showingOutput = true; return }
             let only = fb?.mode == .only
             let title = liveSettings.manualDraft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            pendingLive = LiveLaunch(channel: only ? "Facebook Live" : (liveSettings.selectedChannel?.name ?? "Conexão RTMP"),
-                title: only ? "Live preparada no Facebook" : (title.isEmpty ? "Live configurada no serviço de destino" : title),
+            pendingLive = LiveLaunch(channel: only ? (fb?.plan?.page.name ?? "Facebook Live") : (liveSettings.selectedChannel?.name ?? "Conexão RTMP"),
+                title: only ? (fb?.plan?.title ?? "Live preparada no Facebook") : (title.isEmpty ? "Live configurada no serviço de destino" : title),
                 thumbnailURL: only ? nil : liveSettings.manualCoverURL,
                 server: only ? "" : document.server, key: only ? "" : liveSettings.key,
                 facebook: fb, confirmedVideo: liveSettings.video)
@@ -275,7 +275,7 @@ final class StudioModel: ObservableObject {
         outputTab = "facebook"; showingOutput = true
     }
     func transmitSelectedFromSettings() {
-        guard !active, !preparingLive, !updateInstalling, !youtube.busy, countdown.remaining == nil, pendingLive == nil else { return }
+        guard !active, !preparingLive, !updateInstalling, !youtube.busy, !liveSettings.meta.working, countdown.remaining == nil, pendingLive == nil else { return }
         if !liveSettings.document.usesYouTube {
             liveSettings.selectDestinations(youtube: true, facebook: nil)
         }
@@ -290,7 +290,7 @@ final class StudioModel: ObservableObject {
     func liveLibraryDismissed() {
         guard continueAfterLiveLibrary else { return }
         continueAfterLiveLibrary = false
-        guard !active, !preparingLive, !updateInstalling, countdown.remaining == nil, liveSettings.document.usesYouTube else { return }
+        guard !active, !preparingLive, !updateInstalling, !liveSettings.meta.working, countdown.remaining == nil, liveSettings.document.usesYouTube else { return }
         guard liveSettings.prepareVideo() else { outputTab = "video"; showingOutput = true; return }
         preparingLive = true
         launchTask = Task { [weak self] in
@@ -308,10 +308,16 @@ final class StudioModel: ObservableObject {
             catch { self.pendingLive = nil; self.youtube.message = error.localizedDescription; self.outputTab = "broadcast"; self.showingOutput = true }
         }
     }
-    private func matchesConfirmation(_ selection: LiveLaunch) -> Bool {
+    private func matchesConfirmation(_ selection: LiveLaunch, resolved: Bool = false) -> Bool {
         do {
             let fb = try liveSettings.facebookConnection()
-            return selection.facebook == fb && selection.confirmedVideo == liveSettings.video &&
+            var matches = selection.facebook == fb
+            if resolved, let prior = selection.facebook?.plan, let current = fb?.plan {
+                matches = prior.session == current.session && prior.page == current.page &&
+                    selection.facebook?.mode == fb?.mode && current.event != nil &&
+                    (prior.event == nil ? current.title == prior.title : prior.event == current.event)
+            }
+            return matches && selection.confirmedVideo == liveSettings.video &&
                 (selection.youtubeAccount != nil) == liveSettings.document.usesYouTube &&
                 (selection.youtubeAccount != nil || selection.facebookOnly ||
                  (selection.server == liveSettings.document.server && selection.key == liveSettings.key))
@@ -334,20 +340,51 @@ final class StudioModel: ObservableObject {
                 self.countdown.start { [weak self] in
                     guard let self, !self.active else { return }
                     guard self.matchesConfirmation(selection) else { self.error = "A configuração mudou. Confirme a transmissão novamente."; return }
-                    self.primaryLabel = launch.youtubeAccount == nil ? "RTMP" : "YouTube"
-                    self.requestedPrimary = !launch.facebookOnly
-                    self.requestedFacebook = launch.facebook != nil
-                    self.reportedOutputFailures["stream"] = nil
-                    self.reportedOutputFailures["facebook"] = nil
-                    self.notice = "Conectando aos destinos…"
-                    if self.command("stream.start", launch.streamArguments(video: video), undo: false) {
-                        if self.primaryStreaming && launch.youtubeAccount != nil {
-                            self.youtube.watchStarted(launch) { [weak self] in self?.primaryStreaming == true }
-                        }
-                    } else { self.notice = "Falha ao iniciar o envio" }
+                    if let fb = launch.facebook, fb.plan != nil {
+                        self.prepareFacebookAndSend(launch, selection: selection, facebook: fb, video: video)
+                    } else {
+                        self.sendLive(launch, video: video)
+                    }
                 }
             } catch { self.error = error.localizedDescription }
         }
+    }
+    // Resolving the Page URL can create a public object. Wait until the operator
+    // has confirmed the exact destinations and the countdown has completed.
+    private func prepareFacebookAndSend(_ launch: LiveLaunch, selection: LiveLaunch,
+                                        facebook: FacebookConnection, video: LiveVideoSettings) {
+        preparingLive = true
+        notice = "Preparando o Facebook…"
+        launchTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.preparingLive = false }
+            do {
+                var prepared = launch
+                prepared.facebook = try await self.liveSettings.meta.prepare(facebook)
+                try Task.checkCancellation()
+                guard !self.active, !self.updateInstalling, self.matchesConfirmation(selection, resolved: true) else {
+                    throw StudioError.message("O destino ou a qualidade mudou. Confira o evento no Facebook antes de tentar de novo.")
+                }
+                self.sendLive(prepared, video: video)
+            } catch {
+                self.notice = "Envio não iniciado"
+                self.liveSettings.meta.failure = error.localizedDescription
+                self.showFacebookSetup(error)
+            }
+        }
+    }
+    private func sendLive(_ launch: LiveLaunch, video: LiveVideoSettings) {
+        primaryLabel = launch.youtubeAccount == nil ? "RTMP" : "YouTube"
+        requestedPrimary = !launch.facebookOnly
+        requestedFacebook = launch.facebook != nil
+        reportedOutputFailures["stream"] = nil
+        reportedOutputFailures["facebook"] = nil
+        notice = "Conectando aos destinos…"
+        if command("stream.start", launch.streamArguments(video: video), undo: false) {
+            if primaryStreaming && launch.youtubeAccount != nil {
+                youtube.watchStarted(launch) { [weak self] in self?.primaryStreaming == true }
+            }
+        } else { notice = "Falha ao iniciar o envio" }
     }
     func endLive(target: String? = nil) {
         let previousLifecycle = guestRoomStreamLifecycle

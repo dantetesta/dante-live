@@ -72,27 +72,45 @@ struct FacebookSetupView: View {
                     }
                 }
             }
-            Section("Conexão segura com o Facebook") {
+            Section("Conexão com o Facebook") {
+                Picker("Modo", selection: Binding(get: { settings.usesFacebookAPI }, set: settings.useFacebookAPI)) {
+                    Text("RTMPS manual").tag(false)
+                    Text("Conta da Página (API)").tag(true)
+                }.studioPicker().disabled(locked)
                 Link("Abrir o Facebook Live Producer", destination: URL(string: "https://www.facebook.com/live/producer/")!)
-                Text("Escolha a Página ou o perfil, selecione o software de transmissão e confira o servidor. Cole a chave desta live abaixo.")
-                TextField("Servidor RTMPS", text: Binding(get: { settings.facebookServer }, set: settings.editFacebookServer)).disabled(locked)
-                if settings.facebookServer != FacebookSettings.defaultServer {
-                    Button("Restaurar servidor padrão") { settings.editFacebookServer(FacebookSettings.defaultServer) }.disabled(locked)
-                }
-                SecureField("Chave de transmissão", text: Binding(get: { settings.facebookKey }, set: settings.editFacebookKey)).disabled(locked)
-                Toggle("Guardar no Acesso às Chaves deste Mac", isOn: Binding(get: {
-                    settings.document.facebook?.remember == true
-                }, set: settings.rememberFacebookKey)).disabled(locked)
-                Text("Guarde a chave apenas se ela for persistente. Caso contrário, ela vale só nesta sessão do Dante.").font(.caption).foregroundStyle(.secondary)
+            }
+            if settings.usesFacebookAPI {
+                FacebookAccountView(account: settings.meta, model: model)
+            } else {
+                manualConnection
             }
             Section("Qualidade compartilhada") {
                 DestinationBudget(video: settings.video, count: settings.document.destinationCount, upload: settings.document.uploadMbps)
                 Button("Usar 1080p • 30 fps • 6.000 kbps • AAC 128") { settings.chooseFacebookQuality() }.disabled(locked)
             }
-            Section("Antes de entrar no ar") {
-                Text("Ajuste o título e o público no Facebook. Depois de iniciar o envio no Dante, confira a prévia no Live Producer e clique em Transmitir ao vivo se solicitado.")
-                if let problem = settings.problem, !showDestinations { Text(problem).foregroundStyle(.red) }
+            if !settings.usesFacebookAPI {
+                manualGuidance
             }
         }.formStyle(.grouped).onAppear { settings.loadFacebookKey() }
+    }
+    private var manualConnection: some View {
+        Section("Servidor e chave") {
+            Text("Escolha a Página ou o perfil, selecione o software de transmissão e confira o servidor. Cole a chave desta live abaixo.")
+            TextField("Servidor RTMPS", text: Binding(get: { settings.facebookServer }, set: settings.editFacebookServer)).disabled(locked)
+            if settings.facebookServer != FacebookSettings.defaultServer {
+                Button("Restaurar servidor padrão") { settings.editFacebookServer(FacebookSettings.defaultServer) }.disabled(locked)
+            }
+            SecureField("Chave de transmissão", text: Binding(get: { settings.facebookKey }, set: settings.editFacebookKey)).disabled(locked)
+            Toggle("Guardar no Acesso às Chaves deste Mac", isOn: Binding(get: {
+                settings.document.facebook?.remember == true
+            }, set: settings.rememberFacebookKey)).disabled(locked)
+            Text("Guarde a chave apenas se ela for persistente. Caso contrário, ela vale só nesta sessão do Dante.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private var manualGuidance: some View {
+        Section("Antes de entrar no ar") {
+            Text("Ajuste o título e o público no Facebook. Depois de iniciar o envio no Dante, confira a prévia no Live Producer e clique em Transmitir ao vivo se solicitado.")
+            if let problem = settings.problem, !showDestinations { Text(problem).foregroundStyle(.red) }
+        }
     }
 }

@@ -149,6 +149,7 @@ var appVersion: String { "test" }
         print("PASS: reusable choices exclude current scene and direct/indirect ancestors; engine rejects cycles")
         try await runCanvasGestureTests(model:model)
         try await runLiveSettingsTests(model: model, directory: directory)
+        try await runFacebookLiveTests(model, directory: directory)
         try await runGuestSecurityTests(model:model,directory:directory)
         let overview = try AgentTools.execute("studio_overview", arguments: [:], model: model)
         precondition((overview["scenes"] as? [[String: Any]])?.isEmpty == false)

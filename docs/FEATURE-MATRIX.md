@@ -1,5 +1,14 @@
 # Matriz de equivalência funcional — estado consolidado
 
+**0.1.43 (44) • [Facebook Live manual e por API](FACEBOOK.md)**
+
+| Recurso | Implementado | Limite de validação |
+|---|---|---|
+| Acesso à Página | ID de app Meta para login no desktop ou token de Página. Acesso às Chaves opcional | Testes com transporte simulado. Depende das permissões e da elegibilidade reais |
+| Evento | Agendamento confirmado, seleção de evento, título, descrição, imagem do anúncio e URL de capa do evento | O agendamento não inicia o envio. A miniatura da gravação fica a cargo do Facebook |
+| Envio | Resolução da URL RTMPS após confirmação e contagem, com opção de envio duplo | Mídia testada só em loopback. Conferir publicação e encerramento no Live Producer |
+| Recuperação | Registro local antes da criação e revisão da lista diante de resposta incerta | Reconciliar o evento correto antes de criar outro. Nenhum cancelamento remoto pelo Dante |
+
 [Versão experimental 0.1.42, build 43](https://github.com/dantetesta/dante-live/releases/tag/v0.1.42) — transmissão simultânea validada com receptores locais. Veja os [testes e limites](STATUS.md).
 
 | Recurso | Implementado | Limite de validação |

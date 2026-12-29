@@ -52,7 +52,7 @@ for file in Sources/App/*.swift; do
   [[ "$file" == Sources/App/DanteLiveApp.swift ]] || EDITOR_SOURCES+=("$file")
 done
 xcrun swiftc -parse-as-library -O -target "$ARCH-apple-macos14.0" \
-  -import-objc-header Sources/Bridge/DanteEngine.h "${EDITOR_SOURCES[@]}" Tests/EditorInteractionTests.swift Tests/CanvasGestureTests.swift Tests/LiveSettingsTests.swift Tests/YouTubeTests.swift Tests/UpdateTests.swift Tests/GuestSecurityTests.swift \
+  -import-objc-header Sources/Bridge/DanteEngine.h "${EDITOR_SOURCES[@]}" Tests/EditorInteractionTests.swift Tests/CanvasGestureTests.swift Tests/LiveSettingsTests.swift Tests/FacebookLiveTests.swift Tests/YouTubeTests.swift Tests/UpdateTests.swift Tests/GuestSecurityTests.swift \
   "$BUILD/objects/DanteEngine-$ARCH.o" -F "$APP/Contents/Frameworks" \
   -F "$ROOT/vendor/sparkle-2.10.0" -framework Sparkle -framework LiveKitWebRTC -framework libobs -framework AppKit -framework SwiftUI -framework Metal -framework MetalKit \
   -framework AVFoundation -framework ScreenCaptureKit -framework Security -framework CoreAudio -framework VideoToolbox -lc++ \

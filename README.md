@@ -21,6 +21,12 @@ Versão experimental **0.1.42**. Assinado com Developer ID e notarizado pela App
 
 ---
 
+## Novidades da 0.1.43
+
+O **Facebook Live** ganhou dois modos. Em **Configurações da live → Facebook Live → Modo**, mantenha **RTMPS manual** para usar a chave do Live Producer ou selecione **Conta da Página (API)** para preparar título, descrição e eventos agendados com capa. Os dois modos permitem transmitir junto com o YouTube.
+
+Para usar a API, é preciso configurar um aplicativo Meta para desktop ou ter um token de Página autorizado. O acesso da Meta foi testado com respostas simuladas. Veja o [guia de conexão, agendamento e capas](docs/FACEBOOK.md).
+
 ## Novidades da 0.1.42
 
 Em **Configurações da live → Preparar live → Destinos**, escolha **YouTube**, **Facebook Live** ou **YouTube + Facebook**. Também é possível combinar um servidor RTMP manual com o Facebook. As saídas compartilham vídeo e áudio. Confira o upload recomendado para o conjunto antes de transmitir. Em **Diagnóstico**, você pode acompanhar e parar cada envio separadamente.

@@ -80,12 +80,21 @@ struct LiveConfirmationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Tudo pronto para entrar ao vivo?").font(.title2.bold())
-            HStack(spacing: 16) { LiveCover(url: launch.thumbnailURL); VStack(alignment: .leading, spacing: 6) { Text(launch.title).font(.headline); Text(launch.channel); if let privacy = launch.privacy { Text(privacyName(privacy)).foregroundStyle(.secondary) } } }
+            HStack(spacing: 16) { LiveCover(url: launch.thumbnailURL); VStack(alignment: .leading, spacing: 6) { Text(launch.title).font(.headline).lineLimit(3); Text(launch.channel).lineLimit(2); if let privacy = launch.privacy { Text(privacyName(privacy)).foregroundStyle(.secondary) } } }
             if !launch.facebookOnly { LabeledContent("Servidor", value: launch.server) }
             if let facebook = launch.facebook, let video = launch.confirmedVideo {
-                LabeledContent("Facebook Live", value: URL(string: facebook.server)?.host ?? "RTMPS")
+                if let plan = facebook.plan {
+                    LabeledContent("Página do Facebook", value: "\(plan.page.name) • \(plan.page.id)")
+                    if !launch.facebookOnly { Text(plan.title).font(.headline).lineLimit(2) }
+                    if let event = plan.event {
+                        Text("Usar evento \(event.id)" + (event.start.map { " • " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""))
+                    }
+                    Text(plan.event == nil ? "Ao confirmar, a live poderá ficar pública na Página. Confira o público do Facebook separadamente." : "O sinal será enviado ao evento selecionado. Confira o horário e a publicação no Live Producer.").font(.callout).foregroundStyle(.orange)
+                } else {
+                    LabeledContent("Facebook Live", value: URL(string: facebook.server)?.host ?? "RTMPS")
+                    Text("Confira a prévia e a publicação no Live Producer. A privacidade do YouTube não se aplica ao Facebook.").font(.callout).foregroundStyle(.orange)
+                }
                 DestinationBudget(video: video, count: launch.destinationCount, upload: model.liveSettings.document.uploadMbps)
-                Text("Confira a prévia e a publicação no Live Producer. A privacidade do YouTube não se aplica ao Facebook.").font(.callout).foregroundStyle(.orange)
             }
             LabeledContent("Chave", value: "•••••••• • protegida")
             if let latency = launch.latency {
@@ -93,7 +102,9 @@ struct LiveConfirmationView: View {
                 if latency == "normal" { Text("Esta live usa um buffer maior no YouTube. Para conversar com o chat com menos atraso, escolha latência Ultrabaixa ao preparar a live.").font(.caption).foregroundStyle(.secondary) }
             }
             if launch.youtubeAccount == nil {
-                Text("Configure título, capa e público na plataforma de destino. O envio por RTMPS transmite somente áudio e vídeo.").font(.callout).foregroundStyle(.secondary)
+                if launch.facebook?.plan == nil || !launch.facebookOnly {
+                    Text("No destino manual, configure título, capa e público na plataforma.").font(.callout).foregroundStyle(.secondary)
+                }
             } else if let id = launch.broadcastID, let url = URL(string: "https://www.youtube.com/watch?v=\(id)") { Link("Esta transmissão usará o vídeo já criado", destination: url) }
             else { Text("A confirmação cria a live no YouTube com estes dados. Depois da preparação, o vídeo começa após a contagem de 3 segundos.").font(.callout).foregroundStyle(.secondary) }
             Label("Após a preparação, você verá a contagem 3, 2, 1 antes de o envio começar.", systemImage: "timer").font(.callout).foregroundStyle(.secondary)

@@ -1,3 +1,15 @@
+## 0.1.43 (44) • dois modos para Facebook Live • 28/12/2026
+
+O [guia do Facebook](FACEBOOK.md) descreve a preparação. A atualização mantém o modo RTMPS manual e a chave existente. A opção de API para Páginas usa o login de desktop da Meta com ID de aplicativo configurável ou a validação de um token de Página. O pacote não inclui um ID de produção ou credenciais. A autorização depende da configuração do aplicativo na Meta.
+
+O pedido de agendamento é separado do início do envio. A confirmação de uma transmissão imediata antecede a contagem e a solicitação de uma URL segura. O arquivo local registra a criação pendente antes do pedido à Meta. Se a resposta se perder, o operador precisa reconciliar a seleção na lista ou no Live Producer. O Acesso às Chaves é opcional e exclusivo para a credencial da Página selecionada. O contrato MCP manteve as 38 ferramentas e a edição fica bloqueada durante o login e as operações da Meta.
+
+### Validação local
+
+Build Universal 2 com alvo macOS 14. Em Apple Silicon, passaram 88 verificações do motor, 60 registros de sucesso do aplicativo, 24 do chat, 3 testes do catálogo e 2 verificações do protocolo MCP, além das suítes de captura, gráficos e áudio de aba. Em RTMP local, os 59 pacotes de vídeo e 276 de áudio do intervalo simultâneo foram idênticos nas duas saídas. Os testes de parada independente e de falha do segundo destino passaram.
+
+O transporte simulado em `Tests/FacebookLiveTests.swift` cobre o retorno de login, a seleção de Página, os dois tipos de capa, a preparação imediata e a agendada, o bloqueio de uma confirmação desatualizada, a recuperação de uma resposta perdida e o isolamento de credenciais. As telas foram renderizadas com dados sintéticos. A validação não abrange login real, criação ou publicação em uma Página real, exibição final das imagens pela Meta, macOS 14 ou Mac Intel físico.
+
 ## 0.1.42 (43) • Facebook Live e transmissão simultânea • 28/12/2026
 
 A [pré-release experimental 0.1.42](https://github.com/dantetesta/dante-live/releases/tag/v0.1.42) corresponde ao commit `60c930d`. O commit `4afd5af` atualizou o botão de download, as notas e o catálogo Sparkle. Os downloads públicos do DMG e das fontes coincidiram com os arquivos locais e com o SHA-256 publicado. As assinaturas do catálogo público e do DMG passaram na verificação. O ZIP de fontes reúne 27 arquivos compactados, incluindo as fontes do aplicativo na revisão da tag.

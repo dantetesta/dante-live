@@ -6,6 +6,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <link>https://github.com/dantetesta/dante-live/releases</link>
     <language>pt-BR</language>
     <item>
+      <title>Dante Live 0.1.43</title>
+      <pubDate>Tue, 29 Dec 2026 01:56:46 +0000</pubDate>
+      <sparkle:version>44</sparkle:version>
+      <sparkle:shortVersionString>0.1.43</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/dantetesta/dante-live/releases</sparkle:fullReleaseNotesLink>
+      <description sparkle:format="markdown">## Dois modos para o Facebook Live
+
+Em **Configurações da live → Facebook Live → Modo**, escolha como preparar a transmissão.
+
+- **RTMPS manual** continua usando a chave do Live Producer. Quem já transmite dessa forma pode manter a configuração atual.
+- **Conta da Página (API)** permite conectar uma Página, definir título e descrição, agendar uma live e selecionar um evento existente. O acesso requer um aplicativo Meta configurado para desktop ou um token de Página autorizado. Consulte o [guia de configuração](https://github.com/dantetesta/dante-live/blob/main/docs/FACEBOOK.md).
+- **Capa no agendamento** permite escolher um JPEG ou PNG para o anúncio e a sala de espera. Para a capa do evento, informe um link público HTTPS da imagem. A miniatura da gravação pode ser diferente.
+- **Envio simultâneo** continua disponível com o YouTube ou um servidor RTMP manual. Confira o público e o horário em cada plataforma. Agendar no Facebook não agenda no YouTube nem inicia o envio automaticamente.
+
+Se a conexão cair ao criar uma live, confira os eventos da Página antes de repetir. O Dante preserva a seleção e pede confirmação para evitar duplicatas.
+
+### Instalação e testes
+
+Dante Live 0.1.43 (build 44), versão experimental para macOS 14 ou posterior em Apple Silicon e Intel. Fora de uma live, use a atualização pelo aplicativo ou feche o Dante, abra o DMG e arraste o app para Aplicativos.
+
+A integração com a Meta foi testada com respostas simuladas. O envio de mídia foi verificado com dois receptores locais. O login e a publicação em uma Página real, o macOS 14 e um Mac Intel físico ainda precisam de validação.
+</description>
+      <enclosure url="https://github.com/dantetesta/dante-live/releases/download/v0.1.43/Dante-Live-0.1.43-macOS-universal.dmg" length="98324467" type="application/octet-stream" sparkle:edSignature="ntJuQJ7+MnUGqFH5un6NUPOTTuIhwgIsd5gSaZxkzk2AgQF45HzGY7QlZdYSfcMj6mSEH8zcwPiBquT3DUpMBg=="></enclosure>
+    </item>
+    <item>
       <title>Dante Live 0.1.42</title>
       <pubDate>Mon, 28 Dec 2026 23:12:33 +0000</pubDate>
       <sparkle:version>43</sparkle:version>
@@ -750,6 +776,6 @@ Release experimental, assinatura ad hoc, sem notarização Apple. Intel físico,
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: D+1kDdp4cnBp6kRL8es8XUBu29oQ8oHrhkZFrT4bZaRmYy+bKTK1+ztQNoBTh+g6Xp6Ubi6S9VplBF7F7AYIDA==
-length: 70480
+edSignature: JvPCmoKzviw/IKCgM+XlNeUvu9ZbURhRO7g8rHwWuESszSL8b+FRCfPDyzecicAH3ogXTNxJJR48er8pLAZjAg==
+length: 72937
 -->

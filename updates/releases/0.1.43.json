@@ -1,0 +1,16 @@
+{
+  "version": "0.1.43",
+  "build": 44,
+  "url": "https://github.com/dantetesta/dante-live/releases/download/v0.1.43/Dante-Live-0.1.43-macOS-universal.dmg",
+  "length": 98324467,
+  "sha256": "938e96d6fdb61a690d33f1974c35913e0a058f6272c1eca83695519b699cd1e3",
+  "signature": "ntJuQJ7+MnUGqFH5un6NUPOTTuIhwgIsd5gSaZxkzk2AgQF45HzGY7QlZdYSfcMj6mSEH8zcwPiBquT3DUpMBg==",
+  "minimumSystemVersion": "14.0",
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "publishedAt": "2026-12-29T01:56:46.997864+00:00",
+  "changelog": "## Dois modos para o Facebook Live\n\nEm **Configurações da live → Facebook Live → Modo**, escolha como preparar a transmissão.\n\n- **RTMPS manual** continua usando a chave do Live Producer. Quem já transmite dessa forma pode manter a configuração atual.\n- **Conta da Página (API)** permite conectar uma Página, definir título e descrição, agendar uma live e selecionar um evento existente. O acesso requer um aplicativo Meta configurado para desktop ou um token de Página autorizado. Consulte o [guia de configuração](https://github.com/dantetesta/dante-live/blob/main/docs/FACEBOOK.md).\n- **Capa no agendamento** permite escolher um JPEG ou PNG para o anúncio e a sala de espera. Para a capa do evento, informe um link público HTTPS da imagem. A miniatura da gravação pode ser diferente.\n- **Envio simultâneo** continua disponível com o YouTube ou um servidor RTMP manual. Confira o público e o horário em cada plataforma. Agendar no Facebook não agenda no YouTube nem inicia o envio automaticamente.\n\nSe a conexão cair ao criar uma live, confira os eventos da Página antes de repetir. O Dante preserva a seleção e pede confirmação para evitar duplicatas.\n\n### Instalação e testes\n\nDante Live 0.1.43 (build 44), versão experimental para macOS 14 ou posterior em Apple Silicon e Intel. Fora de uma live, use a atualização pelo aplicativo ou feche o Dante, abra o DMG e arraste o app para Aplicativos.\n\nA integração com a Meta foi testada com respostas simuladas. O envio de mídia foi verificado com dois receptores locais. O login e a publicação em uma Página real, o macOS 14 e um Mac Intel físico ainda precisam de validação.\n",
+  "notarized": true
+}
